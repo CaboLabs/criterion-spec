@@ -1,0 +1,34 @@
+{
+  "name": "Cervical Cancer Screening: Abnormal Triage (HPV+ / Pap-)",
+  "id": "cds-pap-hpv-triage-v1",
+  "description": "Triggers a follow-up alert for patients aged 30-65 who test positive for high-risk HPV but have normal (negative) cytology, recommending repeat co-testing in 12 months",
+  "version": "1.0.0",
+  "input": [
+    { "var": "patient_age",       "type": "integer" },
+    { "var": "hpv_positive",      "type": "boolean" },
+    { "var": "cytology_negative", "type": "boolean" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              {
+                "&&": [
+                  { ">=": ["$patient_age", 30] },
+                  { "<=": ["$patient_age", 65] }
+                ]
+              },
+              "$hpv_positive"
+            ]
+          },
+          "$cytology_negative"
+        ]
+      },
+      "then": [{ "return": "HPV_POSITIVE_FOLLOW_UP_12M" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Vital Signs: NEWS2 Medium-Risk Escalation",
+  "id": "cds-news2-escalation-v1",
+  "description": "Triggers an urgent clinical review when a patient's aggregated NEWS2 score is 5 or 6 (medium risk)",
+  "version": "1.0.0",
+  "input": [
+    { "var": "news2_score", "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          { ">=": ["$news2_score", 5] },
+          { "<=": ["$news2_score", 6] }
+        ]
+      },
+      "then": [{ "return": "URGENT_CLINICAL_REVIEW" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

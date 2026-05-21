@@ -1,0 +1,22 @@
+{
+  "name": "Score Evaluation",
+  "description": "Demonstrates all comparison operators: <, >, ==, !=, <=, >=, and integer-to-decimal widening",
+  "input": [
+    { "var": "score",     "type": "integer" },
+    { "var": "threshold", "type": "integer" },
+    { "var": "ratio",     "type": "decimal" },
+    { "var": "max_ratio", "type": "decimal" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "var": "below",     "type": "boolean", "=": { "<":  ["$score", "$threshold"] } },
+    { "var": "above",     "type": "boolean", "=": { ">":  ["$score", "$threshold"] } },
+    { "var": "exact",     "type": "boolean", "=": { "==": ["$score", "$threshold"] } },
+    { "var": "different", "type": "boolean", "=": { "!=": ["$score", "$threshold"] } },
+    { "var": "at_most",   "type": "boolean", "=": { "<=": ["$score", 100] } },
+    { "var": "at_least",  "type": "boolean", "=": { ">=": ["$score", 0] } },
+    { "var": "ratio_ok",  "type": "boolean", "=": { "<=": ["$ratio", "$max_ratio"] } },
+    { "var": "widened",   "type": "boolean", "=": { "<":  ["$score", "$ratio"] } },
+    { "return": { "&&": ["$at_least", "$at_most"] } }
+  ]
+}

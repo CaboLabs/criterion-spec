@@ -1,0 +1,42 @@
+{
+  "name": "Drug Interaction Check",
+  "description": "Checks for interactions between two medications using an API-key-authenticated service. Auth via api_key in query; drugs passed as URL params",
+  "input": [
+    { "var": "medication_a", "type": "string" },
+    { "var": "medication_b", "type": "string" },
+    { "var": "api_key",      "type": "string" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "interaction",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://drug-api.example.com/interactions",
+        "method": "GET",
+        "auth": {
+          "type": "api_key",
+          "name": "api_key",
+          "value": "$api_key",
+          "in": "query"
+        },
+        "params": {
+          "drug1": "$medication_a",
+          "drug2": "$medication_b"
+        }
+      }
+    },
+    {
+      "var": "has_interaction",
+      "type": "boolean",
+      "=": {
+        "source": "@interaction",
+        "extract": { "jsonpath": ["$.interaction_found"] },
+        "aggregate": "first",
+        "transform": "toBoolean"
+      }
+    },
+    { "return": "$has_interaction" }
+  ]
+}

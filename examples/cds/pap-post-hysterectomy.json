@@ -1,0 +1,23 @@
+{
+  "name": "Cervical Cancer Screening: Post-Hysterectomy Exception",
+  "id": "cds-pap-hysterectomy-v1",
+  "description": "Suppresses cervical cancer screening reminders for patients with a total hysterectomy (cervix removed) and no history of high-grade precancer (CIN2+)",
+  "version": "1.0.0",
+  "input": [
+    { "var": "has_total_hysterectomy",           "type": "boolean" },
+    { "var": "has_high_grade_precancer_history", "type": "boolean" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          "$has_total_hysterectomy",
+          { "!": "$has_high_grade_precancer_history" }
+        ]
+      },
+      "then": [{ "return": "SUPPRESS_SCREENING" }],
+      "else": [{ "return": "SCREENING_REQUIRED" }]
+    }
+  ]
+}

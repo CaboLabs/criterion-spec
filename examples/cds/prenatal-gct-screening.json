@@ -1,0 +1,28 @@
+{
+  "name": "Prenatal Care: Gestational Diabetes GCT Screening Due",
+  "id": "cds-prenatal-gct-v1",
+  "description": "Marks gestational diabetes screening as Due when a pregnant patient is between 24 and 28 weeks gestation and has no GCT recorded for this pregnancy",
+  "version": "1.0.0",
+  "input": [
+    { "var": "gestational_weeks",            "type": "integer" },
+    { "var": "gct_completed_this_pregnancy", "type": "boolean" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              { ">=": ["$gestational_weeks", 24] },
+              { "<=": ["$gestational_weeks", 28] }
+            ]
+          },
+          { "!": "$gct_completed_this_pregnancy" }
+        ]
+      },
+      "then": [{ "return": "GCT_SCREENING_DUE" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "name": "SFTP Feed Record Count",
+  "description": "Reads all CSV feed files matching a glob from a remote SFTP directory, counts total records across all files",
+  "input": [
+    { "var": "sftp_host", "type": "string" },
+    { "var": "sftp_user", "type": "string" },
+    { "var": "sftp_pass", "type": "string" }
+  ],
+  "output": { "type": "integer" },
+  "logic": [
+    {
+      "source": "feeds",
+      "type": "array",
+      "access": {
+        "type": "file",
+        "remote": {
+          "protocol": "sftp",
+          "host": "$sftp_host",
+          "port": 22,
+          "path": "/incoming/feeds/",
+          "credentials": {
+            "username": "$sftp_user",
+            "password": "$sftp_pass"
+          },
+          "filter": "feed_*.csv"
+        },
+        "format": "csv",
+        "csv_options": {
+          "delimiter": ",",
+          "has_header": true
+        }
+      }
+    },
+    {
+      "var": "total",
+      "type": "integer",
+      "=": {
+        "source": "@feeds",
+        "extract": { "jsonpath": ["$[*]"] },
+        "aggregate": "count",
+        "transform": "noop"
+      }
+    },
+    { "return": "$total" }
+  ]
+}

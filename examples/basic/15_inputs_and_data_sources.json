@@ -1,0 +1,34 @@
+{
+  "name": "Inputs, Internal Variables, and Data Source",
+  "description": "Shows all three value mechanisms together: required input (patient_id, auth_token) provides the lookup key and credentials; an optional input (min_age) sets a configurable threshold; an HTTP data source fetches the patient record; an internal variable holds the extracted age for the comparison.",
+  "input": [
+    { "var": "patient_id",  "type": "string"                   },
+    { "var": "auth_token",  "type": "string"                   },
+    { "var": "min_age",     "type": "integer", "default": 18   }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://fhir.example.org/Patient/$patient_id",
+        "method": "GET",
+        "auth": { "type": "bearer", "token": "$auth_token" },
+        "headers": { "Accept": "application/fhir+json" }
+      }
+    },
+    {
+      "var": "age",
+      "type": "integer",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.age"] },
+        "aggregate": "first",
+        "transform": "toInt"
+      }
+    },
+    { "return": { ">=": ["$age", "$min_age"] } }
+  ]
+}

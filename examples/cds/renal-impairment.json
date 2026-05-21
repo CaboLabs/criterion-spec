@@ -1,0 +1,23 @@
+{
+  "name": "Renal Impairment Drug Warning: Nitrofurantoin",
+  "id": "cds-renal-impairment-v1",
+  "description": "Alerts when nitrofurantoin is prescribed to a patient with Creatinine Clearance (CrCl) at or below 60 mL/min, where the drug is not recommended",
+  "version": "1.0.0",
+  "input": [
+    { "var": "prescribed_drug", "type": "string"  },
+    { "var": "crcl",            "type": "decimal" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          { "==": ["$prescribed_drug", "nitrofurantoin"] },
+          { "<=": ["$crcl", 60.0] }
+        ]
+      },
+      "then": [{ "return": "ALERT: Renal impairment - nitrofurantoin is not recommended for patients with CrCl <= 60 mL/min" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Sum with input",
+  "description": "Returns the sum of two integer inputs",
+  "input": [
+    { "var": "number1", "type": "integer" },
+    { "var": "number2", "type": "integer" }
+  ],
+  "logic": [
+    { "return": { "+": ["$number1", "$number2"] } }
+  ]
+}

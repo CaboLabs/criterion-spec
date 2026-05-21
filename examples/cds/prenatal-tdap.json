@@ -1,0 +1,28 @@
+{
+  "name": "Prenatal Care: Tdap Vaccination Prompt",
+  "id": "cds-prenatal-tdap-v1",
+  "description": "Prompts the clinician to offer Tdap vaccine when a patient is in the third trimester (27-36 weeks) and has not yet received Tdap during the current pregnancy",
+  "version": "1.0.0",
+  "input": [
+    { "var": "gestational_weeks",         "type": "integer" },
+    { "var": "tdap_given_this_pregnancy", "type": "boolean" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              { ">=": ["$gestational_weeks", 27] },
+              { "<=": ["$gestational_weeks", 36] }
+            ]
+          },
+          { "!": "$tdap_given_this_pregnancy" }
+        ]
+      },
+      "then": [{ "return": "TDAP_VACCINE_DUE" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

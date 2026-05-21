@@ -1,0 +1,42 @@
+{
+  "name": "SIRS Alert: Possible Sepsis",
+  "id": "cds-sirs-alert-v1",
+  "description": "Triggers a possible-sepsis alert when 2 or more SIRS criteria are met: abnormal temperature, elevated heart rate, elevated respiratory rate, or elevated WBC count",
+  "version": "1.0.0",
+  "input": [
+    { "var": "temperature",      "type": "decimal" },
+    { "var": "heart_rate",       "type": "integer" },
+    { "var": "respiratory_rate", "type": "integer" },
+    { "var": "wbc_count",        "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "sirs_count", "type": "integer", "=": 0 },
+    {
+      "if": {
+        "||": [
+          { ">": ["$temperature", 38.3] },
+          { "<": ["$temperature", 36.0] }
+        ]
+      },
+      "then": [{ "$sirs_count": { "+": ["$sirs_count", 1] } }]
+    },
+    {
+      "if": { ">": ["$heart_rate", 90] },
+      "then": [{ "$sirs_count": { "+": ["$sirs_count", 1] } }]
+    },
+    {
+      "if": { ">": ["$respiratory_rate", 20] },
+      "then": [{ "$sirs_count": { "+": ["$sirs_count", 1] } }]
+    },
+    {
+      "if": { ">": ["$wbc_count", 12000] },
+      "then": [{ "$sirs_count": { "+": ["$sirs_count", 1] } }]
+    },
+    {
+      "if": { ">=": ["$sirs_count", 2] },
+      "then": [{ "return": "POSSIBLE_SEPSIS_ALERT" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Score Aggregation",
+  "description": "Sums an array of integer scores using forEach and checks whether the total meets a passing mark",
+  "input": [
+    { "var": "scores",    "type": "array", "items": "integer" },
+    { "var": "pass_mark", "type": "integer" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "var": "total", "type": "integer", "=": 0 },
+    {
+      "forEach": "$scores",
+      "as": "s",
+      "do": [
+        { "$total": { "+": ["$total", "$s"] } }
+      ]
+    },
+    { "return": { ">=": ["$total", "$pass_mark"] } }
+  ]
+}

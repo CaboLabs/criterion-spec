@@ -1,0 +1,22 @@
+{
+  "name": "Name Formatter",
+  "description": "Demonstrates all string functions: concat, length, trim, toUpper, toLower, contains, startsWith, endsWith, substring, replace",
+  "input": [
+    { "var": "first_name", "type": "string" },
+    { "var": "last_name",  "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "full_name",  "type": "string",  "=": { "concat": ["$first_name", " ", "$last_name"] } },
+    { "var": "len",        "type": "integer", "=": { "length": "$full_name" } },
+    { "var": "trimmed",    "type": "string",  "=": { "trim": "$full_name" } },
+    { "var": "upper",      "type": "string",  "=": { "toUpper": "$full_name" } },
+    { "var": "lower",      "type": "string",  "=": { "toLower": "$full_name" } },
+    { "var": "is_dr",      "type": "boolean", "=": { "startsWith": ["$first_name", "Dr"] } },
+    { "var": "has_at",     "type": "boolean", "=": { "contains": ["$last_name", "@"] } },
+    { "var": "is_csv",     "type": "boolean", "=": { "endsWith": ["$last_name", ".csv"] } },
+    { "var": "initial",    "type": "string",  "=": { "substring": ["$full_name", 0, 1] } },
+    { "var": "normalized", "type": "string",  "=": { "replace": ["$full_name", "  ", " "] } },
+    { "return": "$upper" }
+  ]
+}

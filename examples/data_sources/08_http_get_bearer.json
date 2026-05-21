@@ -1,0 +1,40 @@
+{
+  "name": "FHIR Patient Active Status",
+  "description": "Fetches a FHIR Patient resource using bearer auth and an in-URL patient ID variable, then returns whether the record is active",
+  "input": [
+    { "var": "patient_id", "type": "string" },
+    { "var": "auth_token", "type": "string" },
+    { "var": "tenant_id",  "type": "string" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://fhir.example.org/Patient/$patient_id",
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "token": "$auth_token"
+        },
+        "headers": {
+          "Accept": "application/fhir+json",
+          "X-Tenant-Id": "$tenant_id"
+        }
+      }
+    },
+    {
+      "var": "is_active",
+      "type": "boolean",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.active"] },
+        "aggregate": "first",
+        "transform": "toBoolean"
+      }
+    },
+    { "return": "$is_active" }
+  ]
+}

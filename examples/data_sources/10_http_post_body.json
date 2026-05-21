@@ -1,0 +1,45 @@
+{
+  "name": "ML Risk Score",
+  "description": "Submits patient features to an ML scoring endpoint via POST with a JSON body, then checks whether the returned risk score exceeds a threshold",
+  "input": [
+    { "var": "patient_id",     "type": "string"  },
+    { "var": "features",       "type": "object"  },
+    { "var": "service_token",  "type": "string"  },
+    { "var": "risk_threshold", "type": "decimal" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "scoring",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://ml.example.com/score",
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "token": "$service_token"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        "body": {
+          "patient_id": "$patient_id",
+          "features": "$features"
+        }
+      }
+    },
+    {
+      "var": "risk_score",
+      "type": "decimal",
+      "=": {
+        "source": "@scoring",
+        "extract": { "jsonpath": ["$.risk_score"] },
+        "aggregate": "first",
+        "transform": "toDecimal"
+      }
+    },
+    { "return": { ">=": ["$risk_score", "$risk_threshold"] } }
+  ]
+}

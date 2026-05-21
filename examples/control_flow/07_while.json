@@ -1,0 +1,19 @@
+{
+  "name": "First Multiple Finder",
+  "description": "Finds the first integer >= start that is evenly divisible by divisor, using a while loop",
+  "input": [
+    { "var": "start",   "type": "integer" },
+    { "var": "divisor", "type": "integer" }
+  ],
+  "output": { "type": "integer" },
+  "logic": [
+    { "var": "current", "type": "integer", "=": "$start" },
+    {
+      "while": { "!=": [{ "%": ["$current", "$divisor"] }, 0] },
+      "do": [
+        { "++": "$current" }
+      ]
+    },
+    { "return": "$current" }
+  ]
+}

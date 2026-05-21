@@ -1,0 +1,23 @@
+{
+  "name": "Vital Signs: Hypertensive Crisis Alert",
+  "id": "cds-hypertensive-crisis-v1",
+  "description": "Triggers an immediate Critical Value alert when systolic BP exceeds 180 mmHg or diastolic BP exceeds 120 mmHg",
+  "version": "1.0.0",
+  "input": [
+    { "var": "systolic_bp",  "type": "integer" },
+    { "var": "diastolic_bp", "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "||": [
+          { ">": ["$systolic_bp",  180] },
+          { ">": ["$diastolic_bp", 120] }
+        ]
+      },
+      "then": [{ "return": "HYPERTENSIVE_CRISIS_ALERT" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

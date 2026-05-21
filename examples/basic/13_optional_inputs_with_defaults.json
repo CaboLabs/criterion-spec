@@ -1,0 +1,14 @@
+{
+  "name": "Optional Inputs with Defaults",
+  "description": "Mixes required and optional inputs. 'score' is required. 'threshold' and 'bonus' are optional — if the caller omits them the engine uses their defaults (50 and 0).",
+  "input": [
+    { "var": "score",     "type": "integer"                },
+    { "var": "threshold", "type": "integer", "default": 50 },
+    { "var": "bonus",     "type": "integer", "default": 0  }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "var": "adjusted", "type": "integer", "=": { "+": ["$score", "$bonus"] } },
+    { "return": { ">=": ["$adjusted", "$threshold"] } }
+  ]
+}

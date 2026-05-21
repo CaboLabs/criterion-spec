@@ -1,0 +1,10 @@
+{
+  "name": "Less Than",
+  "input": [
+    { "var": "input1", "type": "integer" },
+    { "var": "input2", "type": "integer" }
+  ],
+  "logic": [
+    { "return": { "<": ["$input1", "$input2"] } }
+  ]
+}

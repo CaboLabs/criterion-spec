@@ -1,0 +1,27 @@
+{
+  "name": "Feature Flag Check",
+  "description": "Reads a local JSON config file and evaluates a feature flag using jsonpath extraction",
+  "input": [],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "config",
+      "type": "JSON",
+      "access": {
+        "type": "file",
+        "path": "/etc/rules/features.json"
+      }
+    },
+    {
+      "var": "enabled",
+      "type": "boolean",
+      "=": {
+        "source": "@config",
+        "extract": { "jsonpath": ["$.features.eligibility_check.enabled"] },
+        "aggregate": "first",
+        "transform": "toBoolean"
+      }
+    },
+    { "return": "$enabled" }
+  ]
+}

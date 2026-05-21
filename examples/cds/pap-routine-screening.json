@@ -1,0 +1,28 @@
+{
+  "name": "Cervical Cancer Screening: Routine Pap Test (Age 21-29)",
+  "id": "cds-pap-routine-v1",
+  "description": "Triggers a reminder to schedule a Pap test for patients aged 21-29 who have not had a cytology test in the last 3 years (1095 days)",
+  "version": "1.0.0",
+  "input": [
+    { "var": "patient_age",         "type": "integer" },
+    { "var": "days_since_last_pap", "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              { ">=": ["$patient_age", 21] },
+              { "<=": ["$patient_age", 29] }
+            ]
+          },
+          { ">": ["$days_since_last_pap", 1095] }
+        ]
+      },
+      "then": [{ "return": "PAP_TEST_DUE" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

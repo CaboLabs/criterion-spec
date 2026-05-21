@@ -1,0 +1,30 @@
+{
+  "name": "Inputs vs Internal Variables",
+  "description": "Demonstrates the three ways a rule acquires values: (1) required input from caller, (2) optional input with default from caller, (3) internal variable declared in logic. Only 'base_rate' and 'adjustment' are visible to the caller. 'effective_rate' and 'result' are internal.",
+  "input": [
+    { "var": "base_rate",   "type": "decimal"                  },
+    { "var": "adjustment",  "type": "decimal", "default": 0.0  }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "var": "effective_rate",
+      "type": "decimal",
+      "=": { "+": ["$base_rate", "$adjustment"] }
+    },
+    {
+      "var": "result",
+      "type": "string",
+      "=": "NORMAL"
+    },
+    {
+      "if": { ">": ["$effective_rate", 10.0] },
+      "then": [{ "$result": "HIGH" }]
+    },
+    {
+      "if": { "<": ["$effective_rate", 0.0] },
+      "then": [{ "$result": "NEGATIVE" }]
+    },
+    { "return": "$result" }
+  ]
+}

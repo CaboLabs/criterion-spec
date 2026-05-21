@@ -1,0 +1,22 @@
+{
+  "name": "Vital Signs: Pediatric Heart Rate Zone Alert",
+  "id": "cds-pediatric-hr-zone-v1",
+  "description": "Mandates an immediate manual blood pressure measurement when a child's heart rate falls in the Orange or Red zone on a standardized pediatric observation chart",
+  "version": "1.0.0",
+  "input": [
+    { "var": "heart_rate_zone", "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "||": [
+          { "==": ["$heart_rate_zone", "orange"] },
+          { "==": ["$heart_rate_zone", "red"]    }
+        ]
+      },
+      "then": [{ "return": "MANUAL_BP_REQUIRED" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Beers Criteria: Long-Acting Benzodiazepine in Elderly",
+  "id": "cds-beers-benzo-v1",
+  "description": "Alerts when a long-acting benzodiazepine is prescribed to a patient aged 65 or older (Beers Criteria)",
+  "version": "1.0.0",
+  "input": [
+    { "var": "patient_age",      "type": "integer" },
+    { "var": "medication_class", "type": "string"  }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          { ">=": ["$patient_age", 65] },
+          { "==": ["$medication_class", "long_acting_benzodiazepine"] }
+        ]
+      },
+      "then": [{ "return": "ALERT: Beers Criteria - Avoid long-acting benzodiazepines in patients >=65 due to risk of falls and delirium" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

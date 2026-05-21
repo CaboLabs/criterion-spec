@@ -1,0 +1,33 @@
+{
+  "name": "Approved Codes Record Count",
+  "description": "Reads all CSV files from a local directory using a glob filter, counts total records across all files",
+  "input": [],
+  "output": { "type": "integer" },
+  "logic": [
+    {
+      "source": "approved_codes",
+      "type": "array",
+      "access": {
+        "type": "file",
+        "path": "/data/reference/codes/",
+        "filter": "*.csv",
+        "format": "csv",
+        "csv_options": {
+          "delimiter": ",",
+          "has_header": true
+        }
+      }
+    },
+    {
+      "var": "total",
+      "type": "integer",
+      "=": {
+        "source": "@approved_codes",
+        "extract": { "jsonpath": ["$[*]"] },
+        "aggregate": "count",
+        "transform": "noop"
+      }
+    },
+    { "return": "$total" }
+  ]
+}

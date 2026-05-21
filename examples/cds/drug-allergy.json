@@ -1,0 +1,23 @@
+{
+  "name": "Drug-Allergy Alert: Amoxicillin / Penicillin Class",
+  "id": "cds-drug-allergy-v1",
+  "description": "Alerts when amoxicillin is ordered for a patient with a documented penicillin-class allergy",
+  "version": "1.0.0",
+  "input": [
+    { "var": "prescribed_drug", "type": "string" },
+    { "var": "allergy_class",   "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          { "==": ["$prescribed_drug", "amoxicillin"] },
+          { "==": ["$allergy_class",   "penicillin"]  }
+        ]
+      },
+      "then": [{ "return": "ALERT: Drug-allergy contraindication - patient has penicillin-class allergy, amoxicillin is contraindicated" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

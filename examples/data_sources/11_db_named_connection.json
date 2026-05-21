@@ -1,0 +1,33 @@
+{
+  "name": "Recent Encounter Count",
+  "description": "Counts a patient's encounters after a given date using a named database connection, then checks whether the count meets a minimum",
+  "input": [
+    { "var": "patient_id", "type": "string"  },
+    { "var": "since_date", "type": "date"    },
+    { "var": "min_count",  "type": "integer" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "encounter_summary",
+      "type": "object",
+      "access": {
+        "type": "db",
+        "connection": "clinical_db",
+        "query": "SELECT COUNT(*) AS total FROM encounters WHERE patient_id = $1 AND visit_date >= $2",
+        "params": ["$patient_id", "$since_date"]
+      }
+    },
+    {
+      "var": "count",
+      "type": "integer",
+      "=": {
+        "source": "@encounter_summary",
+        "extract": { "jsonpath": ["$.total"] },
+        "aggregate": "first",
+        "transform": "toInt"
+      }
+    },
+    { "return": { ">=": ["$count", "$min_count"] } }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "Cervical Cancer Screening: Preferred Co-Test (Age 30-65)",
+  "id": "cds-pap-cotest-v1",
+  "description": "Recommends a co-test (Pap + HPV) for patients aged 30-65 with no co-test in the last 5 years (1825 days)",
+  "version": "1.0.0",
+  "input": [
+    { "var": "patient_age",            "type": "integer" },
+    { "var": "days_since_last_cotest", "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              { ">=": ["$patient_age", 30] },
+              { "<=": ["$patient_age", 65] }
+            ]
+          },
+          { ">": ["$days_since_last_cotest", 1825] }
+        ]
+      },
+      "then": [{ "return": "COTEST_DUE" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

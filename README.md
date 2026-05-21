@@ -4,7 +4,12 @@ Criterion is a Generic Rule Engine. This is the public specification of the rule
 
 ## Introduction
 
-The Criterion Rule Format is expressed in JSON, and includes two main sections: input and logic. The input is the declaration of the Variables that are needed by the rule's logic. The logic is a sequence of Blocks that define what the rule does.
+The Criterion Rule Format is expressed in JSON. A rule has two top-level sections: `input` and `logic`.
+
+- **`input`** — the runtime contract. Declares the values the caller must supply when evaluating the rule. A missing required input is an error before execution begins.
+- **`logic`** — a sequence of Blocks that defines what the rule does.
+
+A rule may also declare internal variables inside `logic` blocks and fetch data from external sources via Data Source Blocks. These three mechanisms — input contract, internal variables, and data sources — are distinct and serve different purposes.
 
 ```json
 {
@@ -26,13 +31,86 @@ The Criterion Rule Format is expressed in JSON, and includes two main sections: 
 ```
 
 
+## Input Declarations
+
+Input declarations define the rule's public runtime contract. They appear in the top-level `input` array and are resolved before execution begins — not during logic execution.
+
+| Field | Required | Description |
+|---|---|---|
+| `var` | yes | Variable name. Available as `$name` throughout the rule. |
+| `type` | yes | Data type. See [Criterion Data Types](#criterion-data-types). |
+| `default` | no | Value used when the caller does not supply this input. Makes the input optional. Must match the declared `type`. |
+
+### Required Input
+
+An input with no `default` is required. If the caller does not provide it, the engine must reject the evaluation before execution begins and return a structured error. It is a compile-time error to reference an undeclared variable.
+
+```json
+{ "var": "patient_id", "type": "string" }
+```
+
+### Optional Input
+
+An input with a `default` is optional. When the caller omits it, the engine substitutes the default value before execution starts.
+
+```json
+{ "var": "max_results", "type": "integer", "default": 10 }
+```
+
+The `default` value must be a literal compatible with the declared `type`. Variable references and function calls are not valid as defaults.
+
+### Error: Missing Required Input
+
+When a required input is not provided, the engine returns a structured error and does not execute the rule:
+
+```json
+{
+  "error": {
+    "code": "MISSING_REQUIRED_INPUT",
+    "message": "Required input 'patient_id' was not provided",
+    "input": "patient_id"
+  }
+}
+```
+
+### Input Declarations vs Variable Declarations
+
+Input declarations (top-level `input` array) and variable declarations inside `logic` blocks use the same `var`/`type` syntax but serve different roles:
+
+| | Input declaration | Variable declaration |
+|---|---|---|
+| Location | top-level `input` array | `logic` block |
+| Populated by | the caller at evaluation time | the rule's logic (via assignment) |
+| Missing value | error or `default` | unassigned — error if used before set |
+| Visible to caller | yes — public contract | no — internal to the rule |
+
+Example showing both in one rule. `score` and `threshold` are caller-supplied. `adjusted` is internal — the caller never sees it.
+
+```json
+{
+  "name": "Score Check",
+  "input": [
+    { "var": "score",     "type": "integer" },
+    { "var": "threshold", "type": "integer", "default": 50 }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "var": "adjusted", "type": "integer", "=": { "+": ["$score", 5] } },
+    { "return": { ">=": ["$adjusted", "$threshold"] } }
+  ]
+}
+```
+
+
 ## Basic
 
 Criterion Rules have three basic operations: variable declaration, value assignment and the combination of both in the same operation, which we call declare-assign or dec-assign.
 
 ### Variable Declaration
 
-This example declares a `myVar` variable that has type `integer`. In general the declarations are used to define the input variables of a rule. Refer to the [Criterion Data Types](#criterion-data-types) section to see the possible types a variable can have.
+Variable declarations inside `logic` blocks create **internal** working variables. They are not part of the rule's public interface and are never supplied by the caller. For caller-supplied values, see [Input Declarations](#input-declarations).
+
+A variable declaration has a `var` name and a `type`. The variable exists from the point of declaration to the end of its enclosing block. Using a variable before it has been assigned a value is a compile-time error.
 
 ```json
 {
@@ -40,6 +118,8 @@ This example declares a `myVar` variable that has type `integer`. In general the
   "type": "integer"
 }
 ```
+
+Refer to the [Criterion Data Types](#criterion-data-types) section to see the possible types a variable can have.
 
 
 ### Arguments
@@ -302,6 +382,200 @@ Defined access types:
 | `http` | HTTP/HTTPS request. Method determines direction: `GET` for data sources, `POST`/`PUT`/`DELETE` for actions. |
 | `db` | Database access. Query type determines direction: `SELECT` for data sources, `INSERT`/`UPDATE`/`DELETE` for actions. |
 | `file` | File system access. Read for data sources, write for actions. |
+
+#### HTTP Access Type
+
+The `http` access type supports authentication, custom headers, query parameters, in-URL variable substitution, and request bodies.
+
+| Field | Required | Description |
+|---|---|---|
+| `url` | yes | Target URL. May contain `$variable` references resolved at execution time. |
+| `method` | yes | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `auth` | no | Authentication configuration. See [HTTP Authentication](#http-authentication) below. |
+| `headers` | no | Map of header names to values. Values may be literal strings or `$variable` references. |
+| `params` | no | Map of URL query parameter names to values. Values may be literal strings or `$variable` references. Appended as `?key=value&...` to the URL. |
+| `body` | no | Request body. Valid for `POST`, `PUT`, `PATCH`. May be a literal object or a `$variable` reference. |
+
+##### In-URL Variable Substitution
+
+`$variable` references embedded in the `url` string are resolved to their current rule variable values before the request is sent. This enables dynamic endpoint paths without string concatenation.
+
+```json
+{
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Patient/$patient_id",
+    "method": "GET"
+  }
+}
+```
+
+If `$patient_id` is `"12345"` at execution time, the resolved URL is `https://my-fhir-server/Patient/12345`. A `$variable` reference in the URL that does not match a declared rule variable is a compile-time error.
+
+##### HTTP Authentication
+
+The `auth` field selects an authentication strategy. Three strategies are defined:
+
+**`basic`** — sends Base64-encoded `username:password` as an `Authorization: Basic ...` header:
+
+```json
+"auth": {
+  "type": "basic",
+  "username": "$apiUser",
+  "password": "$apiPass"
+}
+```
+
+**`bearer`** — sends a token as `Authorization: Bearer <token>`:
+
+```json
+"auth": {
+  "type": "bearer",
+  "token": "$authToken"
+}
+```
+
+**`api_key`** — injects a key/value pair into a header or query parameter:
+
+```json
+"auth": {
+  "type": "api_key",
+  "name": "X-API-Key",
+  "value": "$apiKey",
+  "in": "header"
+}
+```
+
+```json
+"auth": {
+  "type": "api_key",
+  "name": "api_key",
+  "value": "$apiKey",
+  "in": "query"
+}
+```
+
+The `in` field accepts `"header"` or `"query"`. All credential fields (`username`, `password`, `token`, `value`) accept `$variable` references.
+
+##### HTTP Examples
+
+**GET with bearer auth, custom headers, and in-URL variable:**
+
+```json
+{
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Patient/$patient_id",
+    "method": "GET",
+    "auth": {
+      "type": "bearer",
+      "token": "$authToken"
+    },
+    "headers": {
+      "Accept": "application/fhir+json",
+      "X-Tenant-Id": "$tenantId"
+    }
+  }
+}
+```
+
+**GET with query parameters:**
+
+```json
+{
+  "source": "encounters",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Encounter",
+    "method": "GET",
+    "auth": {
+      "type": "bearer",
+      "token": "$authToken"
+    },
+    "params": {
+      "patient": "$patient_id",
+      "date": "$encounter_date",
+      "_count": "100"
+    }
+  }
+}
+```
+
+**POST with body and bearer auth:**
+
+```json
+{
+  "source": "analysis_result",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://api.example.com/analyze",
+    "method": "POST",
+    "auth": {
+      "type": "bearer",
+      "token": "$serviceToken"
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "patient_id": "$patientId",
+      "criteria": "$criteria"
+    }
+  }
+}
+```
+
+**GET with basic auth:**
+
+```json
+{
+  "source": "lab_results",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://lab-api.example.com/results/$patient_id",
+    "method": "GET",
+    "auth": {
+      "type": "basic",
+      "username": "$labUser",
+      "password": "$labPass"
+    },
+    "headers": {
+      "Accept": "application/json"
+    }
+  }
+}
+```
+
+**GET with API key in query:**
+
+```json
+{
+  "source": "drug_interactions",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://drug-api.example.com/interactions",
+    "method": "GET",
+    "auth": {
+      "type": "api_key",
+      "name": "api_key",
+      "value": "$drugApiKey",
+      "in": "query"
+    },
+    "params": {
+      "drug1": "$medication_a",
+      "drug2": "$medication_b"
+    }
+  }
+}
+```
 
 
 
@@ -963,7 +1237,40 @@ Variables declared inside `then`, `else`, or `do` blocks are local to that block
 
 Currently only HTTP GET is specified. Proposed additional access types:
 
-#### FILE
+#### FILE Access Type
+
+The `file` access type reads data from a local file system path or a remote file server (FTP/SFTP). Supported formats: `JSON`, `CSV`, `XLSX`. The source may be a single file or all files in a directory that match a configurable glob filter.
+
+| Field | Required | Description |
+|---|---|---|
+| `path` | yes (local) | Absolute path to a file or directory. Mutually exclusive with `remote`. |
+| `remote` | yes (FTP/SFTP) | Remote connection object. Mutually exclusive with `path`. |
+| `filter` | no | Glob pattern applied to file names when targeting a directory (e.g. `"*.csv"`). Ignored for single-file paths. |
+| `format` | no | Format hint: `json`, `csv`, `xlsx`. Inferred from file extension if omitted. |
+| `csv_options` | no | CSV-specific options object. Supported fields: `delimiter` (string), `has_header` (boolean). |
+
+**Remote connection object fields** (FTP/SFTP):
+
+| Field | Required | Description |
+|---|---|---|
+| `protocol` | yes | `ftp` or `sftp`. |
+| `host` | yes | Remote host. Accepts `$variable`. |
+| `port` | no | Port. Defaults: FTP = 21, SFTP = 22. |
+| `path` | yes | Path to a file or directory on the remote host. Accepts `$variable` and in-path variable substitution. |
+| `credentials` | no | Object with `username` and `password`, both accepting `$variable`. |
+| `filter` | no | Glob pattern for directory listings (e.g. `"feed_*.csv"`). |
+
+**Supported formats:**
+
+| Format | Notes |
+|---|---|
+| `json` | Single document or array of documents. |
+| `csv` | Each row becomes an object. Named fields require `has_header: true`. |
+| `xlsx` | First sheet is read by default. |
+
+##### FILE Examples
+
+**Single local JSON file:**
 
 ```json
 {
@@ -976,7 +1283,112 @@ Currently only HTTP GET is specified. Proposed additional access types:
 }
 ```
 
-#### DB (read query)
+**All CSV files in a local directory:**
+
+```json
+{
+  "source": "monthly_reports",
+  "type": "array",
+  "access": {
+    "type": "file",
+    "path": "/data/reports/",
+    "filter": "*.csv",
+    "format": "csv",
+    "csv_options": {
+      "delimiter": ",",
+      "has_header": true
+    }
+  }
+}
+```
+
+**Single XLSX file:**
+
+```json
+{
+  "source": "reference_table",
+  "type": "array",
+  "access": {
+    "type": "file",
+    "path": "/data/reference/codes.xlsx",
+    "format": "xlsx"
+  }
+}
+```
+
+**Remote SFTP — single file with in-path variable:**
+
+```json
+{
+  "source": "patient_export",
+  "type": "JSON",
+  "access": {
+    "type": "file",
+    "remote": {
+      "protocol": "sftp",
+      "host": "$sftpHost",
+      "port": 22,
+      "path": "/exports/patients/$patientId.json",
+      "credentials": {
+        "username": "$sftpUser",
+        "password": "$sftpPass"
+      }
+    }
+  }
+}
+```
+
+**Remote FTP — all CSV files in a folder:**
+
+```json
+{
+  "source": "daily_feeds",
+  "type": "array",
+  "access": {
+    "type": "file",
+    "remote": {
+      "protocol": "ftp",
+      "host": "$ftpHost",
+      "path": "/incoming/feeds/",
+      "credentials": {
+        "username": "$ftpUser",
+        "password": "$ftpPass"
+      },
+      "filter": "feed_*.csv"
+    },
+    "format": "csv",
+    "csv_options": {
+      "delimiter": ";",
+      "has_header": true
+    }
+  }
+}
+```
+
+#### DB Access Type
+
+The `db` access type executes a SQL query against a relational database. The connection can be referenced by a pre-configured name (from the engine's connection registry) or specified inline with full credentials.
+
+| Field | Required | Description |
+|---|---|---|
+| `connection` | yes | Named connection reference (string) or inline connection object. |
+| `query` | yes | SQL query. Positional placeholders (`$1`, `$2`, ...) are replaced by values in `params` in order. |
+| `params` | no | Ordered list of `$variable` references or literals bound to query placeholders. |
+
+**Inline connection object fields:**
+
+| Field | Required | Description |
+|---|---|---|
+| `driver` | yes | Database driver: `postgresql`, `mysql`, `mssql`, `oracle`, `sqlite`. |
+| `host` | yes | Database host. Accepts `$variable`. |
+| `port` | no | Database port. Defaults to driver default if omitted. |
+| `database` | yes | Database or schema name. Accepts `$variable`. |
+| `credentials` | no | Object with `username` and `password`, both accepting `$variable`. |
+| `options` | no | Driver-specific key/value options (e.g. `encrypt`, `connection_timeout`). |
+
+##### DB Examples
+
+**Named connection reference:**
 
 ```json
 {
@@ -985,8 +1397,74 @@ Currently only HTTP GET is specified. Proposed additional access types:
   "access": {
     "type": "db",
     "connection": "main",
-    "query": "SELECT * FROM patients WHERE id = ?",
+    "query": "SELECT id, name, birth_date FROM patients WHERE id = $1",
     "params": ["$patientId"]
+  }
+}
+```
+
+**Inline connection with credentials:**
+
+```json
+{
+  "source": "patient_record",
+  "type": "object",
+  "access": {
+    "type": "db",
+    "connection": {
+      "driver": "postgresql",
+      "host": "$dbHost",
+      "port": 5432,
+      "database": "patients",
+      "credentials": {
+        "username": "$dbUser",
+        "password": "$dbPass"
+      }
+    },
+    "query": "SELECT id, name, birth_date FROM patients WHERE id = $1",
+    "params": ["$patientId"]
+  }
+}
+```
+
+**Multi-parameter query:**
+
+```json
+{
+  "source": "recent_encounters",
+  "type": "array",
+  "access": {
+    "type": "db",
+    "connection": "clinical_db",
+    "query": "SELECT * FROM encounters WHERE patient_id = $1 AND date >= $2 ORDER BY date DESC LIMIT 10",
+    "params": ["$patientId", "$cutoffDate"]
+  }
+}
+```
+
+**Inline connection with driver options:**
+
+```json
+{
+  "source": "audit_summary",
+  "type": "object",
+  "access": {
+    "type": "db",
+    "connection": {
+      "driver": "mssql",
+      "host": "$reportingHost",
+      "database": "audit",
+      "credentials": {
+        "username": "$auditUser",
+        "password": "$auditPass"
+      },
+      "options": {
+        "encrypt": true,
+        "connection_timeout": 30
+      }
+    },
+    "query": "SELECT COUNT(*) AS total FROM events WHERE rule_id = $1",
+    "params": ["$ruleId"]
   }
 }
 ```
@@ -1171,3 +1649,65 @@ Recommendation for v1: strict typing. No implicit coercion. Assigning a `decimal
 ```
 
 The above must produce a runtime error, not silently truncate to `3`.
+
+---
+
+### Custom / Extensible Access Types
+
+> **Status: Discussion only.** Not a hard requirement for v1. The intent is to explore whether the access type system should be open to user-defined extensions and what the implementation contract would look like.
+
+Criterion's built-in access types (`http`, `db`, `file`) cover common integration patterns. Real-world deployments often need domain-specific transports: FHIR-specific clients with built-in capability negotiation and SMART on FHIR auth, proprietary EHR connectors, or other specialized protocols. Rather than extending the core spec for every integration, the access type system could be made extensible: users define a custom type name in the rule, then provide a corresponding implementation in code.
+
+Note that some custom types are thin wrappers over a built-in type — for example, a `fhir` access type is essentially HTTP with FHIR-specific defaults and SMART on FHIR authentication baked in. Extensibility is still useful in these cases because it encapsulates the specialization and keeps rules concise.
+
+#### Concept
+
+A custom access type is identified by a user-defined name. The rule engine resolves that name to a registered implementation at startup. The `access` object is passed as-is to the implementation — the engine does not interpret its fields beyond variable resolution.
+
+```json
+{
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "fhir",
+    "server": "$fhirBaseUrl",
+    "resource": "Patient",
+    "id": "$patient_id",
+    "auth": {
+      "type": "smart",
+      "client_id": "$clientId",
+      "client_secret": "$clientSecret",
+      "token_url": "$tokenUrl"
+    }
+  }
+}
+```
+
+#### Implementation Contract
+
+An implementor extends a base class or implements an interface provided by the engine SDK. The contract covers two operations, one per direction:
+
+| Method | Direction | Used by |
+|---|---|---|
+| `fetch(accessConfig, resolvedVars)` | inbound | Data Source Block |
+| `send(accessConfig, resolvedVars, payload)` | outbound | Action Block |
+
+The engine handles variable resolution (substituting `$variable` references in `accessConfig` before calling the implementation), result caching, and error propagation. The implementation handles only the transport and returns a raw value or throws a typed error.
+
+#### Discovery and Registration
+
+Two registration strategies are common:
+
+1. **Explicit registration** — the engine configuration maps custom type names to implementation classes. Simple and predictable.
+2. **Service discovery** — the engine scans a plugin directory or classpath for implementations that declare their type name via metadata (e.g. Java SPI, Python package entry points). Enables drop-in deployment without modifying engine configuration.
+
+#### Type Naming
+
+**Open question:** Should custom type names live in a reserved namespace to avoid collisions with future built-in types, or use plain strings registered at startup?
+
+- **Option A — plain name** (`"type": "fhir"`): simpler to write, but a future built-in named `fhir` would conflict.
+- **Option B — namespaced** (`"type": "ext:fhir"`): unambiguous, slightly more verbose.
+
+#### Compile-Time Validation
+
+If the engine has access to a schema for the custom type's `access` object at compile time (e.g. a JSON Schema), it can validate the rule at compile time, matching the behaviour of built-in types. Without a schema, validation is deferred to execution time and errors surface as runtime failures.

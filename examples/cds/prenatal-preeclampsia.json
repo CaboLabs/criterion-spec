@@ -1,0 +1,35 @@
+{
+  "name": "Prenatal Care: Possible Preeclampsia Alert",
+  "id": "cds-prenatal-preeclampsia-v1",
+  "description": "Triggers a possible-preeclampsia alert when a pregnant patient after 20 weeks gestation has BP >= 140/90 mmHg and new-onset proteinuria",
+  "version": "1.0.0",
+  "input": [
+    { "var": "gestational_weeks", "type": "integer" },
+    { "var": "systolic_bp",       "type": "integer" },
+    { "var": "diastolic_bp",      "type": "integer" },
+    { "var": "has_proteinuria",   "type": "boolean" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          {
+            "&&": [
+              { ">": ["$gestational_weeks", 20] },
+              {
+                "||": [
+                  { ">=": ["$systolic_bp",  140] },
+                  { ">=": ["$diastolic_bp",  90] }
+                ]
+              }
+            ]
+          },
+          "$has_proteinuria"
+        ]
+      },
+      "then": [{ "return": "POSSIBLE_PREECLAMPSIA" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}

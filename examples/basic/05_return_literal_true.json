@@ -1,0 +1,6 @@
+{
+  "name": "Return literal true",
+  "logic": [
+    { "return": true }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Diabetes A1c Monitoring: Overdue Test",
+  "id": "cds-diabetes-a1c-v1",
+  "description": "Flags an overdue A1c test for patients with Type 2 Diabetes whose last result is more than 180 days (approx. 6 months) old",
+  "version": "1.0.0",
+  "input": [
+    { "var": "has_type2_diabetes",  "type": "boolean" },
+    { "var": "days_since_last_a1c", "type": "integer" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "if": {
+        "&&": [
+          "$has_type2_diabetes",
+          { ">": ["$days_since_last_a1c", 180] }
+        ]
+      },
+      "then": [{ "return": "A1C_OVERDUE" }],
+      "else": [{ "return": "OK" }]
+    }
+  ]
+}
