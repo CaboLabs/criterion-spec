@@ -1,0 +1,31 @@
+{
+  "name": "Conversion Functions Showcase",
+  "description": "Type conversion functions used in ordinary expressions (not as extraction transforms): toInt, toDecimal, toString, toBoolean, toDate, toDatetime. NOTE: Type Conversion Functions are a Candidate Feature",
+  "input": [
+    { "var": "port_text",    "type": "string" },
+    { "var": "ratio_text",   "type": "string" },
+    { "var": "enabled_text", "type": "string" },
+    { "var": "day_text",     "type": "string" },
+    { "var": "stamp_text",   "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "port",    "type": "integer",  "=": { "toInt": "$port_text" } },
+    { "var": "ratio",   "type": "decimal",  "=": { "toDecimal": "$ratio_text" } },
+    { "var": "enabled", "type": "boolean",  "=": { "toBoolean": "$enabled_text" } },
+    { "var": "day",     "type": "date",     "=": { "toDate": "$day_text" } },
+    { "var": "stamp",   "type": "datetime", "=": { "toDatetime": "$stamp_text" } },
+    {
+      "if": { "&&": [
+        "$enabled",
+        { ">": ["$stamp", { "toDatetime": "2026-01-01T00:00:00Z" }] }
+      ] },
+      "then": [
+        { "return": { "concat": ["port=", { "toString": "$port" }] } }
+      ],
+      "else": [
+        { "return": { "toString": "$ratio" } }
+      ]
+    }
+  ]
+}

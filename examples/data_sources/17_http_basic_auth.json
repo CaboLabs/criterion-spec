@@ -1,0 +1,40 @@
+{
+  "name": "Lab Results Basic Auth",
+  "description": "Fetches lab results over HTTP using basic authentication (username/password) and returns the number of results. Covers the basic auth strategy",
+  "input": [
+    { "var": "patient_id", "type": "string" },
+    { "var": "lab_user",   "type": "string" },
+    { "var": "lab_pass",   "type": "string" }
+  ],
+  "output": { "type": "integer" },
+  "logic": [
+    {
+      "source": "lab_results",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://lab-api.example.com/results/$patient_id",
+        "method": "GET",
+        "auth": {
+          "type": "basic",
+          "username": "$lab_user",
+          "password": "$lab_pass"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "var": "total",
+      "type": "integer",
+      "=": {
+        "source": "@lab_results",
+        "extract": { "jsonpath": ["$.results[*]"] },
+        "aggregate": "count",
+        "transform": "noop"
+      }
+    },
+    { "return": "$total" }
+  ]
+}

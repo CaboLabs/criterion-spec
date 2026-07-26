@@ -1,0 +1,39 @@
+{
+  "name": "Replace Then Expire Session",
+  "description": "Updates a remote resource with PUT, archives it with PATCH, then deletes a session with DELETE using in-URL variable substitution. NOTE: Action Blocks are a Candidate Feature — this example follows the HTTP Action syntax proposed in the spec's Candidate Features section",
+  "input": [
+    { "var": "resource_id", "type": "string" },
+    { "var": "session_id",  "type": "string" },
+    { "var": "resource",    "type": "object" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "action": "http",
+      "method": "PUT",
+      "url": "https://api.example.com/resources/$resource_id",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "$resource",
+      "result": "$putResponse"
+    },
+    {
+      "action": "http",
+      "method": "PATCH",
+      "url": "https://api.example.com/resources/$resource_id",
+      "headers": {
+        "Content-Type": "application/merge-patch+json"
+      },
+      "body": { "status": "archived" },
+      "result": "$patchResponse"
+    },
+    {
+      "action": "http",
+      "method": "DELETE",
+      "url": "https://api.example.com/sessions/$session_id",
+      "result": "$deleteResponse"
+    },
+    { "return": true }
+  ]
+}

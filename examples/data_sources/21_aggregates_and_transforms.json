@@ -1,0 +1,91 @@
+{
+  "name": "Sensor Readings Summary",
+  "description": "Reads sensor readings from a local JSON file and exercises the remaining aggregate values (last, all, min, max) and transform values (toString, trim, toLower, toUpper), plus assignment of a Data Source Literal to a previously declared variable",
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "source": "readings",
+      "type": "JSON",
+      "access": {
+        "type": "file",
+        "path": "/data/sensors/readings.json",
+        "format": "json"
+      }
+    },
+    {
+      "var": "last_value",
+      "type": "integer",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "aggregate": "last",
+        "transform": "toInt"
+      }
+    },
+    {
+      "var": "min_value",
+      "type": "integer",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "aggregate": "min",
+        "transform": "toInt"
+      }
+    },
+    {
+      "var": "max_value",
+      "type": "integer",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "aggregate": "max",
+        "transform": "toInt"
+      }
+    },
+    {
+      "var": "codes",
+      "type": "array",
+      "items": "string",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.readings[*].code"] },
+        "aggregate": "all",
+        "transform": "toUpper"
+      }
+    },
+    {
+      "var": "device_id",
+      "type": "string",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.device.id"] },
+        "aggregate": "first",
+        "transform": "toString"
+      }
+    },
+    {
+      "var": "device_name",
+      "type": "string",
+      "=": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.device.name"] },
+        "aggregate": "first",
+        "transform": "trim"
+      }
+    },
+    { "var": "location", "type": "string" },
+    {
+      "$location": {
+        "source": "@readings",
+        "extract": { "jsonpath": ["$.device.location"] },
+        "aggregate": "first",
+        "transform": "toLower"
+      }
+    },
+    {
+      "return": {
+        "concat": ["$device_id", " ", "$device_name", " @ ", "$location"]
+      }
+    }
+  ]
+}

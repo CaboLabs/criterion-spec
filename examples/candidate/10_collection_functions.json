@@ -1,0 +1,49 @@
+{
+  "name": "Collection Functions Showcase",
+  "description": "Exercises every collection function: size, get, set, merge, keys, has, in, indexOf, append, slice, sort, distinct, join, split, and array concat. NOTE: Collection Functions are a Candidate Feature",
+  "input": [
+    { "var": "csv_line", "type": "string" },
+    { "var": "record",   "type": "object" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "fields",   "type": "array", "items": "string", "=": { "split": ["$csv_line", ","] } },
+    { "var": "extended", "type": "array", "items": "string", "=": { "append": ["$fields", "extra"] } },
+    { "var": "both",     "type": "array", "items": "string", "=": { "concat": ["$fields", "$extended"] } },
+    { "var": "unique",   "type": "array", "items": "string", "=": { "distinct": ["$both"] } },
+    { "var": "ordered",  "type": "array", "items": "string", "=": { "sort": ["$unique", "asc"] } },
+    { "var": "window",   "type": "array", "items": "string", "=": { "slice": ["$ordered", 0, 3] } },
+    { "var": "first",    "type": "string", "=": { "get": ["$window", 0] } },
+    { "var": "replaced", "type": "array", "items": "string", "=": { "set": ["$window", 0, "head"] } },
+    {
+      "if": {
+        "&&": [
+          { "in": ["extra", "$replaced"] },
+          { ">": [{ "indexOf": ["$replaced", "extra"] }, -1] }
+        ]
+      },
+      "then": [
+        { "$first": "found" }
+      ]
+    },
+    {
+      "var": "enriched",
+      "type": "object",
+      "=": { "merge": ["$record", { "object": { "processed": true } }] }
+    },
+    {
+      "if": {
+        "&&": [
+          { "has": ["$enriched", "processed"] },
+          { ">": [{ "size": ["$enriched"] }, 0] }
+        ]
+      },
+      "then": [
+        { "return": { "join": [{ "keys": ["$enriched"] }, ","] } }
+      ],
+      "else": [
+        { "return": "$first" }
+      ]
+    }
+  ]
+}

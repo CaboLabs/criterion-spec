@@ -1,0 +1,46 @@
+{
+  "name": "Order Total With Tax And Discount",
+  "description": "Local procedures with the unified rule=procedure model: two private helpers declared in the top-level procedures array, invoked via call expressions in a dec-assign and in a Return Block. NOTE: Procedures and Rule Composition is a Candidate Feature",
+  "input": [
+    { "var": "subtotal",     "type": "decimal" },
+    { "var": "loyalty_years", "type": "integer" }
+  ],
+  "output": { "type": "decimal" },
+  "procedures": [
+    {
+      "name": "apply_tax",
+      "input": [ { "var": "amount", "type": "decimal" } ],
+      "output": { "type": "decimal" },
+      "logic": [
+        { "return": { "*": ["$amount", 1.21] } }
+      ]
+    },
+    {
+      "name": "discount_rate",
+      "input": [ { "var": "years", "type": "integer" } ],
+      "output": { "type": "decimal" },
+      "logic": [
+        {
+          "if": { ">=": ["$years", 5] },
+          "then": [ { "return": 0.9 } ],
+          "else": [ { "return": 1.0 } ]
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "var": "discounted",
+      "type": "decimal",
+      "=": {
+        "*": [
+          "$subtotal",
+          { "call": "discount_rate", "args": { "years": "$loyalty_years" } }
+        ]
+      }
+    },
+    {
+      "return": { "call": "apply_tax", "args": { "amount": "$discounted" } }
+    }
+  ]
+}

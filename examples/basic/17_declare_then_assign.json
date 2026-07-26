@@ -1,0 +1,17 @@
+{
+  "name": "Declare Then Assign",
+  "description": "Covers bare variable declaration (no initial value) followed by separate value assignments of each Argument kind (literal, value reference, return literal), plus dec-assign with a value reference",
+  "input": [
+    { "var": "seed", "type": "integer" }
+  ],
+  "output": { "type": "integer" },
+  "logic": [
+    { "var": "result", "type": "integer" },
+    { "$result": 100 },
+    { "var": "copy", "type": "integer" },
+    { "$copy": "$seed" },
+    { "$result": { "+": ["$result", "$copy"] } },
+    { "var": "alias", "type": "integer", "=": "$result" },
+    { "return": "$alias" }
+  ]
+}

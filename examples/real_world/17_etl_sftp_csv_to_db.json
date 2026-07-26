@@ -1,0 +1,72 @@
+{
+  "id": "etl-daily-measurements-v1",
+  "name": "Daily Measurements ETL",
+  "version": "1.0.0",
+  "description": "End-to-end ETL: extracts CSV rows from an SFTP drop folder, transforms each row (type conversions, skips invalid rows via continue), and loads valid rows into a database table via DB Actions. Returns the number of rows loaded. NOTE: uses Candidate Features (collection functions, conversion functions, loop control, DB Action, secrets, timeout)",
+  "input": [
+    { "var": "sftp_host", "type": "string" },
+    { "var": "feed_date", "type": "string" }
+  ],
+  "output": { "type": "integer" },
+  "logic": [
+    {
+      "source": "feed",
+      "type": "array",
+      "access": {
+        "type": "file",
+        "remote": {
+          "protocol": "sftp",
+          "host": "$sftp_host",
+          "port": 22,
+          "path": "/drop/measurements/$feed_date/",
+          "credentials": {
+            "username": { "secret": "sftp_user" },
+            "password": { "secret": "sftp_pass" }
+          },
+          "filter": "*.csv"
+        },
+        "format": "csv",
+        "csv_options": { "delimiter": ",", "has_header": true },
+        "timeout": 60
+      }
+    },
+    {
+      "var": "rows",
+      "type": "array",
+      "items": "object",
+      "=": {
+        "source": "@feed",
+        "extract": { "jsonpath": ["$[*]"] },
+        "aggregate": "all",
+        "transform": "noop"
+      }
+    },
+    { "var": "loaded", "type": "integer", "=": 0 },
+    {
+      "forEach": "$rows",
+      "as": "row",
+      "do": [
+        { "var": "raw_value", "type": "string", "=": { "get": ["$row", "value"] } },
+        {
+          "if": { "!": { "matches": ["$raw_value", "^-?[0-9]+(\\.[0-9]+)?$"] } },
+          "then": [ { "continue": true } ]
+        },
+        {
+          "action": "db",
+          "operation": "insert",
+          "connection": "warehouse",
+          "table": "measurements",
+          "values": {
+            "patient_id": { "get": ["$row", "patient_id"] },
+            "measured_at": { "toDatetime": { "get": ["$row", "timestamp"] } },
+            "value": { "toDecimal": "$raw_value" },
+            "feed_date": "$feed_date"
+          },
+          "result": "$insertResult"
+        },
+        { "$loaded": { "++": "$loaded" } }
+      ]
+    },
+    { "return": "$loaded" }
+  ]
+}

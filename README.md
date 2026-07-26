@@ -1172,6 +1172,8 @@ The key distinction from Data Source Blocks:
 
 HTTP Actions use methods that modify state (`POST`, `PUT`, `PATCH`, `DELETE`). Use cases include: invoking a webhook, sending a notification, creating or updating a remote resource, triggering an integration.
 
+HTTP Actions accept the same `auth`, `headers`, `params`, in-URL variable substitution, `timeout`, and `retry` fields as the [HTTP Access Type](#http-access-type) — the transport configuration is shared; only the direction differs.
+
 ```json
 {
   "action": "http",
@@ -1210,6 +1212,44 @@ HTTP Actions use methods that modify state (`POST`, `PUT`, `PATCH`, `DELETE`). U
   "result": "$insertedId"
 }
 ```
+
+#### FILE Action
+
+FILE Actions write data to the local file system or to a remote server (`ftp`, `sftp`, `s3` — the same `remote` object used by the FILE access type). Supported output formats: `json`, `csv`.
+
+| Field | Required | Description |
+|---|---|---|
+| `action` | yes | `"file"`. |
+| `mode` | yes | `write` (create or replace) or `append` (add to existing content). `append` is not supported for `s3` — using it is a compile-time error. |
+| `path` | yes (local) | Target file path. Accepts in-path `$variable` substitution. Mutually exclusive with `remote`. |
+| `remote` | yes (remote) | Remote connection object — same fields as the FILE access type, including the `s3` protocol. Mutually exclusive with `path`. |
+| `format` | no | `json` or `csv`. Inferred from file extension if omitted. |
+| `content` | yes | The value to write: any Argument. Objects and arrays are serialized according to `format`; strings are written as-is. |
+| `csv_options` | no | Same as the FILE access type: `delimiter`, `has_header`. When writing an array of objects with `has_header: true`, the object keys become the header row. |
+| `result` | no | Result binding. See [Action Result Binding](#action-result-binding). |
+
+```json
+{
+  "action": "file",
+  "mode": "write",
+  "path": "/data/out/report_$run_date.json",
+  "format": "json",
+  "content": "$records",
+  "result": "$writeResult"
+}
+```
+
+#### Action Result Binding
+
+Every Action Block accepts an optional `result` field naming a variable (with the `$` reference prefix) that receives the action's outcome. The variable is implicitly declared as `object` at that point and is visible in the enclosing scope. Its shape depends on the action type:
+
+| Action | Result fields |
+|---|---|
+| `http` | `status` (integer), `headers` (object), `body` (object or string) |
+| `db` | `affected_rows` (integer), `generated_id` (when the driver reports one) |
+| `file` | `path` (string), `bytes_written` (integer) |
+
+A failed action produces a structured error and stops execution (or transfers control to `catch`, if the Try/Catch feature is adopted). The `result` variable is only assigned on success.
 
 ---
 
@@ -1499,6 +1539,8 @@ The valid values for `aggregate` and `transform` are not yet enumerated.
 | `trim` | Remove leading/trailing whitespace |
 | `toLower` | Convert to lowercase |
 | `toUpper` | Convert to uppercase |
+| `toDate` | Parse as `date` (ISO 8601 `yyyy-MM-dd`) |
+| `toDatetime` | Parse as `datetime` (ISO 8601 with timezone) |
 
 Example using non-default options:
 
@@ -1649,6 +1691,406 @@ Recommendation for v1: strict typing. No implicit coercion. Assigning a `decimal
 ```
 
 The above must produce a runtime error, not silently truncate to `3`.
+
+---
+
+### Procedures and Rule Composition
+
+Criterion uses a **unified model**: a rule *is* a procedure. Any rule with an `id` (or `name`, for local procedures), an `input` contract, an `output` declaration, and `logic` can be invoked from another rule. There is no separate procedure formalism.
+
+#### The `call` Expression
+
+`call` invokes another rule and yields its return value. It is a new Argument kind (alongside Literal, Value Reference, Return Literal, and Data Source Literal), so it can appear anywhere an Argument is accepted: assignments, dec-assigns, function inputs, conditions, and Return Blocks.
+
+| Field | Required | Description |
+|---|---|---|
+| `call` | yes | Target identifier. Resolved first against the document's local `procedures` (by `name`), then against the engine's rule registry (by `id`). |
+| `args` | no | Map of argument name → Argument. Must satisfy the callee's `input` contract. |
+
+```json
+{
+  "var": "bmi",
+  "type": "decimal",
+  "=": {
+    "call": "bmi-calculator",
+    "args": { "weight_kg": "$weight", "height_m": "$height" }
+  }
+}
+```
+
+Compile-time validation:
+
+- The target must exist (local procedure or registry). Unknown target: `ERROR: unknown call target 'x'`.
+- Every required input of the callee must appear in `args`; each arg's type must match the callee's declared input type.
+- The callee must declare `output`; the `call` expression's type is the callee's `output.type`.
+- Call cycles (direct or indirect recursion) are a compile-time error in v1: `ERROR: call cycle detected: a → b → a`.
+
+As a standalone block, `call` accepts an optional `result` binding (same convention as Action Blocks) when the caller wants the value without an explicit dec-assign, or no binding at all when the callee is invoked for its actions only:
+
+```json
+{ "call": "audit-writer", "args": { "rule_id": "$ruleId", "outcome": "$outcome" } }
+```
+
+#### Local Procedures
+
+A document may declare private helpers in a top-level `procedures` array. Each entry is rule-shaped: `name` (required, unique in the document), `input`, `output` (required), `logic`. Local procedures are callable only from the same document — they are not registered, not versioned, and not part of the document's public contract.
+
+```json
+{
+  "name": "Order Total With Tax",
+  "input": [ { "var": "subtotal", "type": "decimal" } ],
+  "output": { "type": "decimal" },
+  "procedures": [
+    {
+      "name": "apply_tax",
+      "input": [ { "var": "amount", "type": "decimal" } ],
+      "output": { "type": "decimal" },
+      "logic": [
+        { "return": { "*": ["$amount", 1.21] } }
+      ]
+    }
+  ],
+  "logic": [
+    { "return": { "call": "apply_tax", "args": { "amount": "$subtotal" } } }
+  ]
+}
+```
+
+An error returned by a callee propagates to the caller and stops execution, exactly as a failed data source does (subject to the Error Handling decision).
+
+---
+
+### Triggers — Live Message Intake
+
+A rule may declare a top-level `trigger` section. The **engine** owns the listener lifecycle: it opens the socket or HTTP endpoint, accepts messages, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening constructs inside `logic`.
+
+The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default`, since there is no caller to supply them — a triggered rule with an unbound, non-default input is a compile-time error. A document may declare at most one `trigger`. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
+
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | `http_listener`, `tcp_listener`, or `udp_listener`. |
+| `port` | yes | Port to listen on. |
+| `format` | no | How to parse the message before binding: `json` (default) or `text`. `json` binds an `object`; `text` binds a `string`. |
+| `bind` | yes | Name of the declared input that receives each message. |
+| `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
+
+**`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`). The rule's return value is serialized as the HTTP response body with status 200; a structured error yields status 500 (400 for message parse failures).
+
+```json
+{
+  "name": "Observation Intake",
+  "trigger": {
+    "type": "http_listener",
+    "port": 8080,
+    "path": "/intake/observation",
+    "method": "POST",
+    "format": "json",
+    "bind": "message",
+    "meta": "request_info"
+  },
+  "input": [
+    { "var": "message",      "type": "object" },
+    { "var": "request_info", "type": "object", "default": {} }
+  ],
+  "output": { "type": "string" },
+  "logic": [ ... ]
+}
+```
+
+**`tcp_listener`** additionally accepts `framing`: `line` (newline-delimited messages, default) or `length_prefix` (4-byte big-endian length header). Each frame is one message, parsed per `format`.
+
+**`udp_listener`**: each datagram is one message.
+
+```json
+{
+  "trigger": {
+    "type": "tcp_listener",
+    "port": 6000,
+    "framing": "line",
+    "format": "text",
+    "bind": "raw_line"
+  }
+}
+```
+
+For TCP and UDP triggers the rule's return value is discarded by default; delivery of responses over the socket is out of scope for v1.
+
+---
+
+### Object and Array Construction
+
+Mapping and transformation require building new values, not only extracting them. Because a bare JSON object is interpreted as a function call, construction uses explicit constructor keys. Both constructors accept any Argument (literals, `$references`, function results, Data Source Literals, `call` expressions) and nest freely.
+
+**`object`** — builds a new `object` from a key → Argument map:
+
+```json
+{
+  "var": "summary",
+  "type": "object",
+  "=": {
+    "object": {
+      "id": "$patient_id",
+      "bmi": { "/": ["$weight", { "*": ["$height", "$height"] }] },
+      "reviewed": false,
+      "tags": { "array": ["intake", "$source_system"] }
+    }
+  }
+}
+```
+
+**`array`** — builds a new `array` from an ordered list of Arguments. All elements must resolve to the same type (arrays are homogeneous); a mixed-type constructor is a compile-time error.
+
+```json
+{
+  "var": "coords",
+  "type": "array",
+  "items": "decimal",
+  "=": { "array": ["$lat", "$lon"] }
+}
+```
+
+---
+
+### Collection Functions
+
+Collection functions never mutate their inputs — they return new values.
+
+| Function | Signature | Returns |
+|---|---|---|
+| `size` | `[array]` or `[object]` | `integer` — element count / key count |
+| `get` | `[array, index]` or `[object, key]` | the element / value (see typing note) |
+| `set` | `[array, index, value]` or `[object, key, value]` | new array / object with the entry replaced or added |
+| `merge` | `[object, object]` | new object; keys from the second override the first |
+| `keys` | `[object]` | `array` of `string` |
+| `has` | `[object, key]` | `boolean` |
+| `in` | `[value, array]` | `boolean` — membership test |
+| `indexOf` | `[array, value]` | `integer` — first index, `-1` if absent |
+| `append` | `[array, value]` | new array with the value added at the end |
+| `slice` | `[array, start, end]` | new array, zero-based, end-exclusive |
+| `sort` | `[array]` or `[array, "asc"\|"desc"]` | new sorted array (element type must be comparable) |
+| `distinct` | `[array]` | new array with duplicates removed, first occurrence order |
+| `join` | `[array, separator]` | `string` |
+| `split` | `[string, separator]` | `array` of `string` (separator is a literal, not a pattern) |
+
+`concat` is overloaded: with array inputs it concatenates arrays; with string inputs it concatenates strings.
+
+**Typing note on `get`:** for arrays, the result type is the array's `items` type, checked at compile time. For `object` (schema-less), the result type cannot be known statically; the value is checked against the target variable's declared type at execution time — the same exception to compile-time-only checking that applies to Data Source extraction.
+
+```json
+{ "var": "first_tag", "type": "string",  "=": { "get": ["$tags", 0] } },
+{ "var": "enriched",  "type": "object",  "=": { "merge": ["$record", { "object": { "processed": true } }] } },
+{ "var": "csv_line",  "type": "string",  "=": { "join": ["$fields", ","] } },
+{ "var": "parts",     "type": "array",   "items": "string", "=": { "split": ["$csv_line", ","] } }
+```
+
+---
+
+### Date and Time Functions
+
+| Function | Signature | Returns |
+|---|---|---|
+| `now` | `[]` | `datetime` — current instant, UTC, from the engine clock |
+| `today` | `[]` | `date` — current date, UTC |
+| `parseDate` | `[string, pattern]` | `date` |
+| `parseDatetime` | `[string, pattern]` | `datetime` |
+| `formatDate` | `[date\|datetime, pattern]` | `string` |
+| `dateAdd` | `[date\|datetime, amount, unit]` | same type as first argument |
+| `dateDiff` | `[a, b, unit]` | `integer` — `a` minus `b`, truncated toward zero |
+| `yearsAgo` | `[date, years]` | `boolean` — `true` if the date is at least N years before today |
+
+`unit` is one of: `"years"`, `"months"`, `"days"`, `"hours"`, `"minutes"`, `"seconds"` (time units valid only for `datetime`). `pattern` uses Unicode date field symbols (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`). A failed parse is a runtime error.
+
+`yearsAgo` originates in the reference implementation and is adopted as specified; it is the idiomatic age check:
+
+```json
+{ "if": { "yearsAgo": ["$birth_date", 18] }, "then": [ { "return": "ADULT" } ], "else": [ { "return": "MINOR" } ] }
+```
+
+```json
+{ "var": "cutoff",   "type": "datetime", "=": { "dateAdd": [{ "now": [] }, -30, "days"] } },
+{ "var": "age_days", "type": "integer",  "=": { "dateDiff": [{ "today": [] }, "$birth_date", "days"] } },
+{ "var": "label",    "type": "string",   "=": { "formatDate": ["$created_at", "yyyy-MM-dd"] } }
+```
+
+---
+
+### Regular Expression Functions
+
+| Function | Signature | Returns |
+|---|---|---|
+| `matches` | `[string, pattern]` | `boolean` — `true` if the pattern matches anywhere in the string; use `^`/`$` anchors for full-string matching |
+| `regexExtract` | `[string, pattern]` or `[string, pattern, group]` | `string` — first match; with a `group` index, that capture group. No match yields `null` (see Null Handling) |
+| `regexReplace` | `[string, pattern, replacement]` | `string` — all occurrences replaced; `$1`…`$n` in the replacement refer to capture groups |
+
+```json
+{ "if": { "matches": ["$email", "^[^@]+@[^@]+$"] }, "then": [ ... ] },
+{ "var": "area_code", "type": "string", "=": { "regexExtract": ["$phone", "\\((\\d{3})\\)", 1] } },
+{ "var": "clean",     "type": "string", "=": { "regexReplace": ["$text", "\\s+", " "] } }
+```
+
+**Regex flavor (decided):** patterns use **ECMAScript regular expression syntax** (as defined by the ECMA-262 specification): character classes, quantifiers, capture groups, alternation, anchors, lookarounds. Implementations on platforms without a native ECMAScript-compatible engine must emulate this syntax or document deviations explicitly.
+
+---
+
+### Type Conversion Functions
+
+The Data Source Literal `transform` values are also available as ordinary functions, usable in any expression: `toString`, `toInt`, `toDecimal`, `toBoolean`, `toDate`, `toDatetime`. Each takes one Argument and returns the converted value. A conversion that cannot be performed (e.g. `toInt` of `"abc"`) is a runtime error — no silent fallback (see Type Coercion Rules).
+
+```json
+{ "var": "port_num", "type": "integer", "=": { "toInt": "$port_string" } }
+```
+
+---
+
+### Loop Control
+
+**`break`** — exits the nearest enclosing `forEach` or `while` immediately. **`continue`** — skips to the next iteration of the nearest enclosing loop. Both are blocks with a literal `true` value; using either outside a loop `do` block is a compile-time error.
+
+```json
+{
+  "forEach": "$records",
+  "as": "rec",
+  "do": [
+    { "if": { "isNull": "$rec" },        "then": [ { "continue": true } ] },
+    { "if": { ">": ["$processed", 100] }, "then": [ { "break": true } ] },
+    { "$processed": { "++": "$processed" } }
+  ]
+}
+```
+
+**`max_iterations`** — optional `while` field bounding the number of iterations. Exceeding it is a runtime error (`MAX_ITERATIONS_EXCEEDED`). Engines may additionally enforce an implementation-defined global cap to guarantee termination of hostile or buggy rules.
+
+```json
+{
+  "while": { "<": ["$count", "$target"] },
+  "max_iterations": 10000,
+  "do": [ { "$count": { "++": "$count" } } ]
+}
+```
+
+---
+
+### S3 Object Storage
+
+`s3` is a third `remote` protocol of the FILE access type (and FILE Action), covering S3 and S3-compatible object stores.
+
+| Field | Required | Description |
+|---|---|---|
+| `protocol` | yes | `"s3"`. |
+| `bucket` | yes | Bucket name. Accepts `$variable`. |
+| `region` | no | Region (e.g. `us-east-1`). May be required by the store; accepts `$variable`. |
+| `endpoint` | no | Custom endpoint URL for S3-compatible stores (MinIO, Ceph, …). |
+| `path` | yes | Object key, or key prefix when targeting multiple objects. Accepts in-path `$variable` substitution. |
+| `filter` | no | Glob applied to keys under the prefix (e.g. `"*.json"`). |
+| `credentials` | no | Object with `access_key_id` and `secret_access_key` (accept `$variable` or `secret` references). When omitted, the engine's ambient credentials (instance profile, environment) are used. |
+
+```json
+{
+  "source": "exports",
+  "type": "array",
+  "access": {
+    "type": "file",
+    "remote": {
+      "protocol": "s3",
+      "bucket": "acme-data-lake",
+      "region": "us-east-1",
+      "path": "exports/patients/",
+      "filter": "*.json",
+      "credentials": {
+        "access_key_id": { "secret": "s3_key_id" },
+        "secret_access_key": { "secret": "s3_key_secret" }
+      }
+    },
+    "format": "json"
+  }
+}
+```
+
+`mode: "append"` is not supported for `s3` in FILE Actions (objects are immutable); it is a compile-time error.
+
+---
+
+### XML Sources and XPath Extraction
+
+Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. The `extract` object accepts an `xpath` array with the same multi-path fallback semantics: each expression is tried in order and the first non-empty result is used. `aggregate` and `transform` apply unchanged.
+
+```json
+{
+  "source": "cda_doc",
+  "type": "XML",
+  "access": {
+    "type": "http",
+    "url": "https://ehr.example.com/documents/$doc_id",
+    "method": "GET",
+    "headers": { "Accept": "application/xml" }
+  }
+}
+```
+
+```json
+{
+  "var": "gender",
+  "type": "string",
+  "=": {
+    "source": "@cda_doc",
+    "extract": {
+      "xpath": ["//patient/administrativeGenderCode/@code", "//patient/gender/text()"]
+    },
+    "aggregate": "first",
+    "transform": "toLower"
+  }
+}
+```
+
+Using `jsonpath` against an XML source (or `xpath` against a JSON source) is a compile-time error. The reference implementation also parses HTML documents into a DOM queryable with `xpath`; an `HTML` source type is a candidate follow-up.
+
+---
+
+### Secret References
+
+Credentials do not belong in rule inputs or literals. Wherever an access configuration accepts a credential value (`username`, `password`, `token`, api-key `value`, S3 keys), a **secret reference** may be used instead of a literal or `$variable`:
+
+```json
+"auth": {
+  "type": "bearer",
+  "token": { "secret": "fhir_api_token" }
+}
+```
+
+The engine resolves the name against its secret store (environment, vault, configuration — implementation-defined) at execution time. Resolved secret values never appear in logs, error messages, or results. An unknown secret name is a runtime error (`SECRET_NOT_FOUND`); engines should validate referenced secret names at deployment time when possible.
+
+Secret references are valid **only** inside access configurations (Data Sources, Actions, triggers). Using `{ "secret": ... }` in general expressions is a compile-time error — secrets cannot leak into the rule's data flow.
+
+---
+
+### Timeout and Retry
+
+Every access configuration (Data Source or Action, any type) accepts two optional resilience fields:
+
+| Field | Description |
+|---|---|
+| `timeout` | Seconds to wait for the operation before failing. Integer. Engine default applies when omitted. |
+| `retry` | Retry policy object: `max_attempts` (integer, total attempts including the first), `backoff` (`none`, `fixed`, `exponential`), `initial_delay` (seconds before the first retry). |
+
+Retries apply only to transport-level failures and, for HTTP, to `5xx` responses. Client errors (`4xx`), authentication failures, and parse errors are not retried. When attempts are exhausted, the operation fails with the structured error it would have produced without a retry policy.
+
+```json
+{
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Patient/$patient_id",
+    "method": "GET",
+    "timeout": 10,
+    "retry": {
+      "max_attempts": 3,
+      "backoff": "exponential",
+      "initial_delay": 1
+    }
+  }
+}
+```
 
 ---
 

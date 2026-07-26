@@ -1,0 +1,54 @@
+{
+  "id": "referral-intake-router-v1",
+  "name": "Referral Intake Router",
+  "version": "1.0.0",
+  "description": "End-to-end integration: an engine-hosted HTTP listener receives referral messages, a registry rule is invoked via call to evaluate eligibility, an audit rule is invoked as a standalone call block, and eligible referrals are forwarded to a downstream API via an HTTP Action with secret auth and retry. NOTE: uses Candidate Features (trigger, call, object construction, HTTP Action, secrets, timeout/retry)",
+  "trigger": {
+    "type": "http_listener",
+    "port": 8090,
+    "path": "/intake/referral",
+    "method": "POST",
+    "format": "json",
+    "bind": "referral"
+  },
+  "input": [
+    { "var": "referral", "type": "object" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "age",     "type": "integer", "=": { "get": ["$referral", "age"] } },
+    { "var": "country", "type": "string",  "=": { "get": ["$referral", "country"] } },
+    {
+      "var": "eligible",
+      "type": "boolean",
+      "=": {
+        "call": "eligibility-check-us-v1",
+        "args": { "age": "$age", "country": "$country" }
+      }
+    },
+    {
+      "call": "audit-writer-v1",
+      "args": { "event": "referral_received", "payload": "$referral" }
+    },
+    {
+      "if": "$eligible",
+      "then": [
+        {
+          "action": "http",
+          "method": "POST",
+          "url": "https://downstream.example.com/referrals",
+          "headers": { "Content-Type": "application/json" },
+          "auth": { "type": "bearer", "token": { "secret": "downstream_token" } },
+          "body": { "object": { "referral": "$referral", "routed_by": "referral-intake-router-v1" } },
+          "timeout": 15,
+          "retry": { "max_attempts": 3, "backoff": "exponential", "initial_delay": 2 },
+          "result": "$forwardResult"
+        },
+        { "return": "FORWARDED" }
+      ],
+      "else": [
+        { "return": "REJECTED" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "name": "Age Eligibility With Missing Data",
+  "description": "Demonstrates null handling: an extraction 'default' value when the jsonpath yields no match, and the isNull function guarding an optional field. NOTE: Null / Missing Value Handling is a Candidate Feature — this example follows the syntax proposed in the spec's Candidate Features section",
+  "input": [
+    { "var": "patient_id", "type": "string" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://my-fhir-server/Patient/$patient_id",
+        "method": "GET"
+      }
+    },
+    {
+      "var": "age",
+      "type": "integer",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.age"] },
+        "aggregate": "first",
+        "transform": "toInt",
+        "default": 0
+      }
+    },
+    {
+      "var": "consent",
+      "type": "string",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.consent.status"] },
+        "aggregate": "first",
+        "transform": "noop"
+      }
+    },
+    {
+      "if": { "isNull": "$consent" },
+      "then": [
+        { "return": false }
+      ],
+      "else": [
+        { "return": { ">=": ["$age", 18] } }
+      ]
+    }
+  ]
+}

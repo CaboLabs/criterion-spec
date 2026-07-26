@@ -1,0 +1,35 @@
+{
+  "name": "Report Writer",
+  "description": "FILE Actions: writes a JSON report with in-path variable substitution and result binding, then appends a CSV audit line. NOTE: FILE Actions are a Candidate Feature",
+  "input": [
+    { "var": "records",  "type": "array", "items": "object" },
+    { "var": "run_date", "type": "string" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    {
+      "action": "file",
+      "mode": "write",
+      "path": "/data/out/report_$run_date.json",
+      "format": "json",
+      "content": "$records",
+      "result": "$writeResult"
+    },
+    {
+      "action": "file",
+      "mode": "append",
+      "path": "/data/out/audit.csv",
+      "format": "csv",
+      "content": {
+        "array": [
+          { "object": { "run": "$run_date", "count": { "size": ["$records"] } } }
+        ]
+      },
+      "csv_options": {
+        "delimiter": ",",
+        "has_header": false
+      }
+    },
+    { "return": { ">": [{ "get": ["$writeResult", "bytes_written"] }, 0] } }
+  ]
+}

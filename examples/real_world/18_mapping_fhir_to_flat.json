@@ -1,0 +1,69 @@
+{
+  "id": "map-fhir-patient-flat-v1",
+  "name": "FHIR Patient To Flat Record",
+  "version": "1.0.0",
+  "description": "End-to-end mapping: fetches a FHIR Patient resource and restructures it into a flat record using object/array construction, collection functions and date functions. NOTE: uses Candidate Features (object construction, collection functions, date functions)",
+  "input": [
+    { "var": "patient_id", "type": "string" },
+    { "var": "auth_token", "type": "string" }
+  ],
+  "output": { "type": "object" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://my-fhir-server/Patient/$patient_id",
+        "method": "GET",
+        "auth": { "type": "bearer", "token": "$auth_token" },
+        "headers": { "Accept": "application/fhir+json" }
+      }
+    },
+    {
+      "var": "given_names",
+      "type": "array",
+      "items": "string",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.name[0].given[*]"] },
+        "aggregate": "all",
+        "transform": "noop"
+      }
+    },
+    {
+      "var": "family",
+      "type": "string",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.name[0].family"] },
+        "aggregate": "first",
+        "transform": "trim"
+      }
+    },
+    {
+      "var": "birth_date",
+      "type": "date",
+      "=": {
+        "source": "@patient",
+        "extract": { "jsonpath": ["$.birthDate"] },
+        "aggregate": "first",
+        "transform": "toDate"
+      }
+    },
+    {
+      "var": "flat",
+      "type": "object",
+      "=": {
+        "object": {
+          "id": "$patient_id",
+          "full_name": { "concat": [{ "join": ["$given_names", " "] }, " ", "$family"] },
+          "birth_date": { "formatDate": ["$birth_date", "yyyy-MM-dd"] },
+          "adult": { "yearsAgo": ["$birth_date", 18] },
+          "mapped_at": { "formatDate": [{ "now": [] }, "yyyy-MM-dd"] }
+        }
+      }
+    },
+    { "return": "$flat" }
+  ]
+}

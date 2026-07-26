@@ -1,0 +1,29 @@
+{
+  "name": "Patient Sex Lookup",
+  "description": "Fetches a patient document over HTTP and returns a value extracted from it directly in the Return Block (Return Block Data Source Literal), using multi-path jsonpath fallback: each path is tried in order and the first non-null result is used",
+  "input": [
+    { "var": "patient_id", "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "http",
+        "url": "https://my-fhir-server/Patient/$patient_id",
+        "method": "GET"
+      }
+    },
+    {
+      "return": {
+        "source": "@patient",
+        "extract": {
+          "jsonpath": ["$.gender", "$.sex", "$.administrativeGender"]
+        },
+        "aggregate": "first",
+        "transform": "toLower"
+      }
+    }
+  ]
+}

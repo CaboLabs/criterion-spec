@@ -1,0 +1,12 @@
+{
+  "name": "Session Expiry Check",
+  "description": "Returns true if the session's expiry datetime is later than the given reference datetime. Covers the datetime data type and chronological comparison",
+  "input": [
+    { "var": "expires_at", "type": "datetime" },
+    { "var": "now",        "type": "datetime", "default": "2026-01-01T00:00:00Z" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "return": { ">": ["$expires_at", "$now"] } }
+  ]
+}

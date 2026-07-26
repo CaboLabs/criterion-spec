@@ -1,0 +1,26 @@
+{
+  "name": "Patient Summary Mapping",
+  "description": "Builds a new object with the explicit object constructor, including a nested array constructor and computed fields — the core of the data mapping use case. NOTE: Object and Array Construction is a Candidate Feature",
+  "input": [
+    { "var": "patient_id",    "type": "string" },
+    { "var": "weight_kg",     "type": "decimal" },
+    { "var": "height_m",      "type": "decimal" },
+    { "var": "source_system", "type": "string" }
+  ],
+  "output": { "type": "object" },
+  "logic": [
+    {
+      "var": "summary",
+      "type": "object",
+      "=": {
+        "object": {
+          "id": "$patient_id",
+          "bmi": { "/": ["$weight_kg", { "*": ["$height_m", "$height_m"] }] },
+          "reviewed": false,
+          "tags": { "array": ["intake", "$source_system"] }
+        }
+      }
+    },
+    { "return": "$summary" }
+  ]
+}
