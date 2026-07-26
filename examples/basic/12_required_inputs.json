@@ -1,22 +1,53 @@
 {
   "name": "Required Inputs Only",
+  "id": "basic-required-inputs-v1",
+  "version": "1.0.0",
   "description": "All inputs are required. Omitting any one causes a MISSING_REQUIRED_INPUT error before execution begins. No input has a default value.",
   "input": [
-    { "var": "patient_id",  "type": "string"  },
-    { "var": "age",         "type": "integer" },
-    { "var": "diagnosis",   "type": "string"  }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "age",
+      "type": "integer"
+    },
+    {
+      "var": "diagnosis",
+      "type": "string"
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "if": {
         "&&": [
-          { ">=": ["$age", 18] },
-          { "==": ["$diagnosis", "T2DM"] }
+          {
+            ">=": [
+              "$age",
+              18
+            ]
+          },
+          {
+            "==": [
+              "$diagnosis",
+              "T2DM"
+            ]
+          }
         ]
       },
-      "then": [{ "return": "ELIGIBLE" }],
-      "else": [{ "return": "NOT_ELIGIBLE" }]
+      "then": [
+        {
+          "return": "ELIGIBLE"
+        }
+      ],
+      "else": [
+        {
+          "return": "NOT_ELIGIBLE"
+        }
+      ]
     }
   ]
 }

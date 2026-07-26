@@ -1,6 +1,10 @@
 {
   "name": "Return literal false",
+  "id": "basic-return-literal-false-v1",
+  "version": "1.0.0",
   "logic": [
-    { "return": false }
+    {
+      "return": false
+    }
   ]
 }

@@ -1,7 +1,11 @@
 {
   "name": "Data Lake Export Count",
+  "id": "candidate-s3-source-v1",
+  "version": "1.0.0",
   "description": "Reads all JSON objects under an S3 prefix using secret references for credentials and counts the exported records. NOTE: S3 Object Storage and Secret References are Candidate Features",
-  "output": { "type": "integer" },
+  "output": {
+    "type": "integer"
+  },
   "logic": [
     {
       "source": "exports",
@@ -15,8 +19,12 @@
           "path": "exports/patients/",
           "filter": "*.json",
           "credentials": {
-            "access_key_id": { "secret": "s3_key_id" },
-            "secret_access_key": { "secret": "s3_key_secret" }
+            "access_key_id": {
+              "secret": "s3_key_id"
+            },
+            "secret_access_key": {
+              "secret": "s3_key_secret"
+            }
           }
         },
         "format": "json"
@@ -27,11 +35,15 @@
       "type": "integer",
       "=": {
         "source": "@exports",
-        "extract": { "jsonpath": ["$[*]"] },
+        "extract": {
+          "jsonpath": "$[*]"
+        },
         "aggregate": "count",
         "transform": "noop"
       }
     },
-    { "return": "$total" }
+    {
+      "return": "$total"
+    }
   ]
 }

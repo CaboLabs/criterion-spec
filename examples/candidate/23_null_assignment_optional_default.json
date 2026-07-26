@@ -1,0 +1,27 @@
+{
+  "name": "Null Assignment And Optional Inputs",
+  "id": "candidate-null-assignment-optional-default-v1",
+  "version": "1.0.0",
+  "description": "Native null: the null literal assigned to a typed variable, an optional input combined with a default (omitted -> default, explicit null -> null), and isNull as the only null test. NOTE: follows the decided Null / Missing Value Handling rules",
+  "input": [
+    { "var": "requested_by", "type": "string", "optional": true, "default": "system" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "reviewer", "type": "string" },
+    { "$reviewer": null },
+    {
+      "if": { "isNull": "$requested_by" },
+      "then": [
+        { "return": "ANONYMOUS REQUEST" }
+      ]
+    },
+    {
+      "if": { "isNull": "$reviewer" },
+      "then": [
+        { "$reviewer": "$requested_by" }
+      ]
+    },
+    { "return": { "concat": ["reviewed by ", "$reviewer"] } }
+  ]
+}

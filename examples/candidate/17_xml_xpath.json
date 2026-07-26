@@ -1,10 +1,17 @@
 {
   "name": "CDA Gender Extraction",
-  "description": "XML Data Source queried with xpath extraction, using multi-path fallback (first non-empty result wins) and a transform. NOTE: XML Sources and XPath Extraction are a Candidate Feature",
+  "id": "candidate-xml-xpath-v1",
+  "version": "1.0.0",
+  "description": "XML Data Source queried with a single xpath extraction expression and a transform. NOTE: XML Sources and XPath Extraction are a Candidate Feature",
   "input": [
-    { "var": "doc_id", "type": "string" }
+    {
+      "var": "doc_id",
+      "type": "string"
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "source": "cda_doc",
@@ -13,7 +20,9 @@
         "type": "http",
         "url": "https://ehr.example.com/documents/$doc_id",
         "method": "GET",
-        "headers": { "Accept": "application/xml" }
+        "headers": {
+          "Accept": "application/xml"
+        }
       }
     },
     {
@@ -22,12 +31,14 @@
       "=": {
         "source": "@cda_doc",
         "extract": {
-          "xpath": ["//patient/administrativeGenderCode/@code", "//patient/gender/text()"]
+          "xpath": "//patient/administrativeGenderCode/@code"
         },
         "aggregate": "first",
         "transform": "toLower"
       }
     },
-    { "return": "$gender" }
+    {
+      "return": "$gender"
+    }
   ]
 }

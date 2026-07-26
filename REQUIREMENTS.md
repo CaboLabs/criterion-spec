@@ -20,7 +20,7 @@ The specification itself remains in `README.md`. New constructs proposed here ar
 
 1. **Listeners are engine-hosted triggers.** A rule declares a top-level `trigger` section (protocol, port, format). The engine owns the socket/server lifecycle and invokes the rule once per received message; the message is bound to a rule input. Rule logic stays request/response — no long-running `listen` blocks inside `logic`.
 2. **Rule = procedure (unified model).** Any rule (id, input, output, logic) is callable from another rule via a `call` construct. A document may also embed private helper procedures in a local `procedures` array, callable only from that document. One formalism for rules, procedures, and composition.
-3. **Native connectors: `http`, `db`, `file` (local / FTP / SFTP / S3), plus TCP/UDP/HTTP listeners via `trigger`.** S3 is a `remote` protocol of the `file` access type. Message brokers (Kafka, AMQP, MQTT), FHIR, and proprietary transports are extensions via Custom Access Types.
+3. **Native connectors: `http`, `db`, `file` (local / FTP / SFTP / S3), plus TCP/UDP/HTTP listeners via `trigger`.** S3 is a `remote` protocol of the `file` access type. Message brokers (Kafka, AMQP, MQTT), FHIR, and proprietary transports are provided as Access Type Libraries — declared in the same Criterion syntax, expanding to native access configs (decided 2026-07-26; no SDK-extension concept, no `ext:` namespace, plain names — a library type may later become native).
 4. **Documents:** `README.md` stays the single spec; this file holds requirements and the roadmap.
 
 ## 3. Requirements
@@ -33,7 +33,7 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 |---|---|---|---|
 | R1 | Typed variables, inputs with defaults, output contract | MVP | specified |
 | R2 | Expressions: arithmetic, comparison, logic, string functions | MVP | specified |
-| R3 | Control flow: if/else, forEach, while, return | MVP | specified (forEach/while listed as candidate — promote) |
+| R3 | Control flow: if/else, forEach, while, return, switch/case (added 2026-07-26; nested if = canonical chain pattern, no elseif) | MVP | specified / switch candidate (drafted) |
 | R4 | Loop control: `break`, `continue`; `while` max-iteration guard | MVP | candidate (drafted 2026-07-26) |
 | R5 | Object/array **construction** — build a new object or array from expressions (essential for mapping) | MVP | candidate (drafted 2026-07-26) |
 | R6 | Collection functions: `append`, `size`, `get`/`set` by path or index, `merge`, `keys`, `has`, `indexOf`, `slice`, `sort`, `distinct`, `join`, `in` (membership) | MVP | candidate (drafted 2026-07-26) |
@@ -42,7 +42,7 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 | R9 | Date/time functions: `now`, `today`, `parseDate`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` (already in prototype) | MVP | candidate (drafted 2026-07-26) |
 | R10 | Type conversion as first-class functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`) — today they exist only as Data Source Literal `transform`s | MVP | candidate (drafted 2026-07-26) |
 | R11 | Null handling: `isNull`, extraction `default`, defined null semantics | MVP | candidate |
-| R12 | Error handling construct (`try`/`catch` or propagation) + `isError` (already in prototype) | MVP | candidate (open decision) |
+| R12 | Error handling: engine-internal only (USER DECISION 2026-07-26) — no try/catch, no user-facing error values; propagation + structured error object + defined code table. Prototype's `isError`/`TError` stay implementation-internal. | MVP | decided |
 
 ### 3.2 Composition (procedures)
 
@@ -81,7 +81,7 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 | R28 | Top-level `trigger` section: `http_listener` (path, method, port), `tcp_listener`, `udp_listener` (port, framing, format); received message bound to a declared input | MVP | candidate (drafted 2026-07-26) |
 | R29 | Trigger response contract for `http_listener`: rule return value becomes HTTP response | MVP | candidate (drafted 2026-07-26) |
 | R30 | Scheduled trigger (cron) | later | missing |
-| R31 | Broker consumers (Kafka/AMQP/MQTT) as custom trigger types | later | missing |
+| R31 | Broker consumers (Kafka/AMQP/MQTT) as trigger libraries (same library mechanism as access types) | later | missing |
 
 ### 3.6 Robustness, Security, Operations
 
@@ -97,8 +97,8 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R37 | Custom access types with `fetch`/`send` contract, registration, optional schema validation | MVP (spec text), impl later | candidate (discussion) |
-| R38 | Custom functions (e.g. `yearsAgo` today) — naming, registration, typing contract | later | missing |
+| R37 | Access Type Libraries: parameterized access definitions in Criterion syntax expanding to native configs; plain names, compile-time param checking (USER DECISION 2026-07-26 — replaces the SDK `fetch`/`send` extension concept) | MVP (spec text) | candidate (drafted) |
+| R38 | Libraries & export bundling: reusable procedures and access definitions grouped in libraries, selectable in editors; exporting a rule bundles all referenced library definitions — self-contained package, no engine plugin install | MVP (concept), format later | candidate (concept drafted) |
 
 ## 4. Gap Analysis Summary
 
@@ -159,7 +159,7 @@ Each item lists the intended shape; final syntax settled during drafting.
 1. Migrate `HttpResolver` to spec `access` format; implement DB and FILE (local/FTP/SFTP/S3) access.
 2. Implement Action Blocks, `call`/`procedures`, `trigger` hosting (HTTP/TCP/UDP listeners).
 3. Implement new function groups (collections, dates, regex, conversions), `break`/`continue`.
-4. Wire plugin loader experiments into the Custom Access Type registration contract (R37).
+4. Implement Access Type Library expansion (R37) and export bundling (R38); the plugin loader experiments become unnecessary for access types (libraries are data, not code).
 
 ## 6. Explicitly Out of MVP
 

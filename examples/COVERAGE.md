@@ -7,8 +7,8 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | Clause | Example |
 |---|---|
 | `name` | all examples |
-| `id` | cds/diabetes-a1c.json (and all cds/*) |
-| `version` | cds/diabetes-a1c.json (and all cds/*) |
+| `id` (required) | all examples |
+| `version` (required) | all examples |
 | `description` | all examples |
 | `input` — required (no default) | basic/12_required_inputs.json |
 | `input` — optional with `default` | basic/13_optional_inputs_with_defaults.json |
@@ -106,8 +106,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 
 | Clause | Example |
 |---|---|
-| `jsonpath` — single path | data_sources/08_http_get_bearer.json (and most) |
-| `jsonpath` — multi-path fallback | data_sources/22_return_datasource_literal.json |
+| `jsonpath` — single path string (decided; arrays are a compile error) | data_sources/08_http_get_bearer.json (and most) |
 | `aggregate: first` | data_sources/08_http_get_bearer.json |
 | `aggregate: last` | data_sources/21_aggregates_and_transforms.json |
 | `aggregate: all` | data_sources/21_aggregates_and_transforms.json |
@@ -137,6 +136,15 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | Action Result Binding (`result` fields) | candidate/16_file_action_write.json (`bytes_written`) |
 | `isNull` | candidate/04_isnull_extraction_default.json, candidate/12_regex_functions.json |
 | Extraction `default` | candidate/04_isnull_extraction_default.json |
+| `optional` (nullable) input flag | candidate/04_isnull_extraction_default.json |
+| `null` literal assignment | candidate/23_null_assignment_optional_default.json |
+| `optional` combined with `default` | candidate/23_null_assignment_optional_default.json |
+| Widening: `integer`→`decimal` (assignment, arguments, comparison) | candidate/22_permissive_widening.json |
+| Widening: scalars→`string` in `concat` | candidate/22_permissive_widening.json |
+| Switch-Case (`==`, `in` cases, `default`) | candidate/19_switch_case.json |
+| `aggregate: avg` | data_sources/21_aggregates_and_transforms.json |
+| Custom aggregate via `call` | candidate/20_custom_aggregate_call.json |
+| Access Type Library (`access_type` definition + use) | candidate/21_access_type_library.json |
 | Variable scope (block-local declarations) | candidate/03_action_db_insert.json (`then`/`else` assignments), control_flow/05_if_else.json |
 | `procedures` array (local helpers) | candidate/05_procedures_call.json |
 | `call` — expression (dec-assign, Return Block) | candidate/05_procedures_call.json |
@@ -155,7 +163,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `break`, `continue` | candidate/14_loop_control.json |
 | `while` `max_iterations` | candidate/14_loop_control.json |
 | S3 `remote` protocol (bucket, region, prefix, filter) | candidate/15_s3_source.json |
-| XML source + `xpath` extraction (multi-path) | candidate/17_xml_xpath.json |
+| XML source + `xpath` extraction (single path) | candidate/17_xml_xpath.json |
 | Secret references (`{ "secret": ... }`) | candidate/18_secrets_timeout_retry.json, candidate/15_s3_source.json |
 | `timeout` / `retry` on access | candidate/18_secrets_timeout_retry.json |
 
@@ -173,9 +181,8 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 |---|---|
 | `MISSING_REQUIRED_INPUT` error object | engine runtime behaviour, not rule syntax |
 | Compile-time type mismatch errors | negative cases; a rule exhibiting them is invalid by definition |
-| Else-If (`elseif`) | open decision — Option A vs B unresolved |
-| Try/Catch | open decision — Option A vs B unresolved |
-| Type coercion rules | open decision; negative cases |
-| Custom / Extensible Access Types | discussion-only status |
+| Else-If | decided: no elseif — nested if canonical (control_flow/05, cds/*); switch for value dispatch |
+| Error handling | decided: engine-internal, no user-facing construct — nothing to exemplify |
+| Type coercion — lossy/negative cases | invalid rules by definition; positive widening cases covered by candidate/22_permissive_widening.json |
 | Variable naming rules | constraint on identifiers, exercised implicitly by every example |
 | `yearsAgo` (basic/11) | custom function, not yet in spec — flagged in the example's description |

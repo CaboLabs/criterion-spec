@@ -1,12 +1,25 @@
 {
   "name": "SFTP Feed Record Count",
+  "id": "data-sources-file-sftp-v1",
+  "version": "1.0.0",
   "description": "Reads all CSV feed files matching a glob from a remote SFTP directory, counts total records across all files",
   "input": [
-    { "var": "sftp_host", "type": "string" },
-    { "var": "sftp_user", "type": "string" },
-    { "var": "sftp_pass", "type": "string" }
+    {
+      "var": "sftp_host",
+      "type": "string"
+    },
+    {
+      "var": "sftp_user",
+      "type": "string"
+    },
+    {
+      "var": "sftp_pass",
+      "type": "string"
+    }
   ],
-  "output": { "type": "integer" },
+  "output": {
+    "type": "integer"
+  },
   "logic": [
     {
       "source": "feeds",
@@ -36,11 +49,15 @@
       "type": "integer",
       "=": {
         "source": "@feeds",
-        "extract": { "jsonpath": ["$[*]"] },
+        "extract": {
+          "jsonpath": "$[*]"
+        },
         "aggregate": "count",
         "transform": "noop"
       }
     },
-    { "return": "$total" }
+    {
+      "return": "$total"
+    }
   ]
 }

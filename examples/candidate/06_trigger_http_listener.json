@@ -1,5 +1,7 @@
 {
   "name": "Observation Intake Endpoint",
+  "id": "candidate-trigger-http-listener-v1",
+  "version": "1.0.0",
   "description": "Engine-hosted HTTP listener: the engine serves POST /intake/observation on port 8080 and invokes this rule once per received message, binding the parsed JSON body to the 'message' input and transport metadata to 'request_info'. The return value becomes the HTTP response body. NOTE: Triggers are a Candidate Feature",
   "trigger": {
     "type": "http_listener",
@@ -11,20 +13,49 @@
     "meta": "request_info"
   },
   "input": [
-    { "var": "message",      "type": "object" },
-    { "var": "request_info", "type": "object", "default": {} }
+    {
+      "var": "message",
+      "type": "object"
+    },
+    {
+      "var": "request_info",
+      "type": "object",
+      "default": {}
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "var": "code",
       "type": "string",
-      "=": { "get": ["$message", "code"] }
+      "=": {
+        "get": [
+          "$message",
+          "code"
+        ]
+      }
     },
     {
-      "if": { "isNull": "$code" },
-      "then": [ { "return": "REJECTED: missing code" } ],
-      "else": [ { "return": { "concat": ["ACCEPTED ", "$code"] } } ]
+      "if": {
+        "isNull": "$code"
+      },
+      "then": [
+        {
+          "return": "REJECTED: missing code"
+        }
+      ],
+      "else": [
+        {
+          "return": {
+            "concat": [
+              "ACCEPTED ",
+              "$code"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

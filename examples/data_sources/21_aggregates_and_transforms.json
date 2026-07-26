@@ -1,7 +1,11 @@
 {
   "name": "Sensor Readings Summary",
-  "description": "Reads sensor readings from a local JSON file and exercises the remaining aggregate values (last, all, min, max) and transform values (toString, trim, toLower, toUpper), plus assignment of a Data Source Literal to a previously declared variable",
-  "output": { "type": "string" },
+  "id": "data-sources-aggregates-and-transforms-v1",
+  "version": "1.0.0",
+  "description": "Reads sensor readings from a local JSON file and exercises the remaining aggregate values (last, all, min, max, avg) and transform values (toString, trim, toLower, toUpper), plus assignment of a Data Source Literal to a previously declared variable",
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "source": "readings",
@@ -17,7 +21,9 @@
       "type": "integer",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "extract": {
+          "jsonpath": "$.readings[*].value"
+        },
         "aggregate": "last",
         "transform": "toInt"
       }
@@ -27,7 +33,9 @@
       "type": "integer",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "extract": {
+          "jsonpath": "$.readings[*].value"
+        },
         "aggregate": "min",
         "transform": "toInt"
       }
@@ -37,9 +45,23 @@
       "type": "integer",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.readings[*].value"] },
+        "extract": {
+          "jsonpath": "$.readings[*].value"
+        },
         "aggregate": "max",
         "transform": "toInt"
+      }
+    },
+    {
+      "var": "avg_value",
+      "type": "decimal",
+      "=": {
+        "source": "@readings",
+        "extract": {
+          "jsonpath": "$.readings[*].value"
+        },
+        "aggregate": "avg",
+        "transform": "noop"
       }
     },
     {
@@ -48,7 +70,9 @@
       "items": "string",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.readings[*].code"] },
+        "extract": {
+          "jsonpath": "$.readings[*].code"
+        },
         "aggregate": "all",
         "transform": "toUpper"
       }
@@ -58,7 +82,9 @@
       "type": "string",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.device.id"] },
+        "extract": {
+          "jsonpath": "$.device.id"
+        },
         "aggregate": "first",
         "transform": "toString"
       }
@@ -68,23 +94,36 @@
       "type": "string",
       "=": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.device.name"] },
+        "extract": {
+          "jsonpath": "$.device.name"
+        },
         "aggregate": "first",
         "transform": "trim"
       }
     },
-    { "var": "location", "type": "string" },
+    {
+      "var": "location",
+      "type": "string"
+    },
     {
       "$location": {
         "source": "@readings",
-        "extract": { "jsonpath": ["$.device.location"] },
+        "extract": {
+          "jsonpath": "$.device.location"
+        },
         "aggregate": "first",
         "transform": "toLower"
       }
     },
     {
       "return": {
-        "concat": ["$device_id", " ", "$device_name", " @ ", "$location"]
+        "concat": [
+          "$device_id",
+          " ",
+          "$device_name",
+          " @ ",
+          "$location"
+        ]
       }
     }
   ]

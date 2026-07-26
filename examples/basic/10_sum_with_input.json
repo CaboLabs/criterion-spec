@@ -1,11 +1,26 @@
 {
   "name": "Sum with input",
+  "id": "basic-sum-with-input-v1",
+  "version": "1.0.0",
   "description": "Returns the sum of two integer inputs",
   "input": [
-    { "var": "number1", "type": "integer" },
-    { "var": "number2", "type": "integer" }
+    {
+      "var": "number1",
+      "type": "integer"
+    },
+    {
+      "var": "number2",
+      "type": "integer"
+    }
   ],
   "logic": [
-    { "return": { "+": ["$number1", "$number2"] } }
+    {
+      "return": {
+        "+": [
+          "$number1",
+          "$number2"
+        ]
+      }
+    }
   ]
 }

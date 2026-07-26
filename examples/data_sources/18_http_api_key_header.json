@@ -1,11 +1,21 @@
 {
   "name": "Weather Alert Check",
+  "id": "data-sources-http-api-key-header-v1",
+  "version": "1.0.0",
   "description": "Fetches current weather using an API key sent as a request header (auth type api_key with in: header) and returns true when a severe alert is active",
   "input": [
-    { "var": "city",    "type": "string" },
-    { "var": "api_key", "type": "string" }
+    {
+      "var": "city",
+      "type": "string"
+    },
+    {
+      "var": "api_key",
+      "type": "string"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
       "source": "weather",
@@ -30,11 +40,15 @@
       "type": "boolean",
       "=": {
         "source": "@weather",
-        "extract": { "jsonpath": ["$.alerts.severe"] },
+        "extract": {
+          "jsonpath": "$.alerts.severe"
+        },
         "aggregate": "first",
         "transform": "toBoolean"
       }
     },
-    { "return": "$severe" }
+    {
+      "return": "$severe"
+    }
   ]
 }

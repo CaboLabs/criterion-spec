@@ -4,10 +4,18 @@
   "version": "1.0.0",
   "description": "End-to-end mapping: fetches a FHIR Patient resource and restructures it into a flat record using object/array construction, collection functions and date functions. NOTE: uses Candidate Features (object construction, collection functions, date functions)",
   "input": [
-    { "var": "patient_id", "type": "string" },
-    { "var": "auth_token", "type": "string" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "auth_token",
+      "type": "string"
+    }
   ],
-  "output": { "type": "object" },
+  "output": {
+    "type": "object"
+  },
   "logic": [
     {
       "source": "patient",
@@ -16,8 +24,13 @@
         "type": "http",
         "url": "https://my-fhir-server/Patient/$patient_id",
         "method": "GET",
-        "auth": { "type": "bearer", "token": "$auth_token" },
-        "headers": { "Accept": "application/fhir+json" }
+        "auth": {
+          "type": "bearer",
+          "token": "$auth_token"
+        },
+        "headers": {
+          "Accept": "application/fhir+json"
+        }
       }
     },
     {
@@ -26,7 +39,9 @@
       "items": "string",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.name[0].given[*]"] },
+        "extract": {
+          "jsonpath": "$.name[0].given[*]"
+        },
         "aggregate": "all",
         "transform": "noop"
       }
@@ -36,7 +51,9 @@
       "type": "string",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.name[0].family"] },
+        "extract": {
+          "jsonpath": "$.name[0].family"
+        },
         "aggregate": "first",
         "transform": "trim"
       }
@@ -46,7 +63,9 @@
       "type": "date",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.birthDate"] },
+        "extract": {
+          "jsonpath": "$.birthDate"
+        },
         "aggregate": "first",
         "transform": "toDate"
       }
@@ -57,13 +76,43 @@
       "=": {
         "object": {
           "id": "$patient_id",
-          "full_name": { "concat": [{ "join": ["$given_names", " "] }, " ", "$family"] },
-          "birth_date": { "formatDate": ["$birth_date", "yyyy-MM-dd"] },
-          "adult": { "yearsAgo": ["$birth_date", 18] },
-          "mapped_at": { "formatDate": [{ "now": [] }, "yyyy-MM-dd"] }
+          "full_name": {
+            "concat": [
+              {
+                "join": [
+                  "$given_names",
+                  " "
+                ]
+              },
+              " ",
+              "$family"
+            ]
+          },
+          "birth_date": {
+            "formatDate": [
+              "$birth_date",
+              "yyyy-MM-dd"
+            ]
+          },
+          "adult": {
+            "yearsAgo": [
+              "$birth_date",
+              18
+            ]
+          },
+          "mapped_at": {
+            "formatDate": [
+              {
+                "now": []
+              },
+              "yyyy-MM-dd"
+            ]
+          }
         }
       }
     },
-    { "return": "$flat" }
+    {
+      "return": "$flat"
+    }
   ]
 }

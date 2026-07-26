@@ -1,12 +1,25 @@
 {
   "name": "HTTP Path Params and Headers",
+  "id": "data-sources-http-path-params-headers-v1",
+  "version": "1.0.0",
   "description": "Demonstrates in-URL variable substitution, query parameters, and bearer auth. Rewritten from httpResolverPathParams.json (original used old initialValues/resolver format, now updated to spec).",
   "input": [
-    { "var": "patient_id", "type": "string"  },
-    { "var": "in_number",  "type": "integer" },
-    { "var": "api_token",  "type": "string"  }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "in_number",
+      "type": "integer"
+    },
+    {
+      "var": "api_token",
+      "type": "string"
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "source": "response",
@@ -29,11 +42,15 @@
       "type": "string",
       "=": {
         "source": "@response",
-        "extract": { "jsonpath": ["$.args.anumber"] },
+        "extract": {
+          "jsonpath": "$.args.anumber"
+        },
         "aggregate": "first",
         "transform": "noop"
       }
     },
-    { "return": "$anumber" }
+    {
+      "return": "$anumber"
+    }
   ]
 }

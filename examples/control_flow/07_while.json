@@ -1,19 +1,47 @@
 {
   "name": "First Multiple Finder",
+  "id": "control-flow-while-v1",
+  "version": "1.0.0",
   "description": "Finds the first integer >= start that is evenly divisible by divisor, using a while loop",
   "input": [
-    { "var": "start",   "type": "integer" },
-    { "var": "divisor", "type": "integer" }
-  ],
-  "output": { "type": "integer" },
-  "logic": [
-    { "var": "current", "type": "integer", "=": "$start" },
     {
-      "while": { "!=": [{ "%": ["$current", "$divisor"] }, 0] },
+      "var": "start",
+      "type": "integer"
+    },
+    {
+      "var": "divisor",
+      "type": "integer"
+    }
+  ],
+  "output": {
+    "type": "integer"
+  },
+  "logic": [
+    {
+      "var": "current",
+      "type": "integer",
+      "=": "$start"
+    },
+    {
+      "while": {
+        "!=": [
+          {
+            "%": [
+              "$current",
+              "$divisor"
+            ]
+          },
+          0
+        ]
+      },
       "do": [
-        { "++": "$current" }
+        {
+          "++": "$current"
+        }
       ]
     },
-    { "return": "$current" }
+    {
+      "return": "$current"
+    }
   ]
 }

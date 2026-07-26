@@ -39,7 +39,8 @@ Input declarations define the rule's public runtime contract. They appear in the
 |---|---|---|
 | `var` | yes | Variable name. Available as `$name` throughout the rule. |
 | `type` | yes | Data type. See [Criterion Data Types](#criterion-data-types). |
-| `default` | no | Value used when the caller does not supply this input. Makes the input optional. Must match the declared `type`. |
+| `default` | no | Value used when the caller does not supply this input. Makes the input omittable. Must match the declared `type`. |
+| `optional` | no | Boolean. When `true`, the input is nullable: the caller may pass `null` or omit it (yielding `null`). Inputs are non-nullable by default. See [Null / Missing Value Handling](#null--missing-value-handling). |
 
 ### Required Input
 
@@ -179,9 +180,7 @@ In this example, we reference the "patient" [Data Source](#data-source-block), a
   "$patient_sex": {
     "source": "@patient",
     "extract": {
-      "jsonpath": [
-        "$.gender"
-      ]
+      "jsonpath": "$.gender"
     },
     "aggregate": "first",
     "transform": "noop"
@@ -243,9 +242,7 @@ This example extracts the value form the `patient` Data Source, and assigns it t
   "=": {
     "source": "@patient",
     "extract": {
-      "jsonpath": [
-        "$.gender"
-      ]
+      "jsonpath": "$.gender"
     },
     "aggregate": "first",
     "transform": "noop"
@@ -302,9 +299,7 @@ This example returns a value extracted from the `patient` Data Source.
   "return": {
     "source": "@patient",
     "extract": {
-      "jsonpath": [
-        "$.gender"
-      ]
+      "jsonpath": "$.gender"
     },
     "aggregate": "first",
     "transform": "noop"
@@ -1013,7 +1008,7 @@ When a variable reference is used as input to any of these constructs, the compi
 
 ## Candidate Features for v1
 
-The following features are proposed for inclusion in v1 of the specification. Each item includes a description and example. Items marked with an open decision need a choice before the spec can be finalised.
+The following features are proposed for inclusion in v1 of the specification. Each item includes a description and example. All previously open decisions in this section have been resolved (marked **Decided**); what remains is the editorial promotion of these sections into the core spec body.
 
 ---
 
@@ -1021,7 +1016,7 @@ The following features are proposed for inclusion in v1 of the specification. Ea
 
 Add `id`, `description`, and `version` fields to the top-level rule object to support tooling, registries, and versioning.
 
-**Open decision:** Which fields are required vs optional? Recommendation: `name` required, others optional.
+**Decided:** `name`, `id`, and `version` are required; `description` is optional. `id` and `version` are required because they are the handles for rule management: registries, deployment, auditing, and `call` resolution all identify a rule by `id` and select or pin it by `version` (see [Procedures and Rule Composition](#procedures-and-rule-composition)). Local procedures inside a document's `procedures` array are exempt — they are identified by `name` only and are not managed as standalone documents.
 
 ```json
 {
@@ -1043,7 +1038,7 @@ Add `id`, `description`, and `version` fields to the top-level rule object to su
 
 Add an `output` field to the top-level rule to declare the return type. Gives consumers and implementors a type contract for what the rule returns.
 
-**Open decision:** Required or optional?
+**Decided:** optional. Two constraints apply when other features are used: a rule invoked via `call` must declare `output` (its return type must be known at compile time — see [Procedures and Rule Composition](#procedures-and-rule-composition)), and local procedures must declare it for the same reason. When `output` is present, every `return` value must match it (see [Type System](#type-system)).
 
 ```json
 {
@@ -1062,27 +1057,7 @@ Add an `output` field to the top-level rule to declare the return type. Gives co
 
 ### Else-If / Chained Conditions
 
-Two options for handling chained conditions without deeply nested if-else blocks.
-
-**Open decision:** Add explicit `elseif` key (Option A), or document nested `if` inside `else` as the canonical pattern (Option B, no new syntax)?
-
-**Option A — `elseif` key:**
-
-```json
-{
-  "if": { "<": ["$score", 50] },
-  "then": [{ "return": "fail" }],
-  "elseif": [
-    {
-      "condition": { "<": ["$score", 70] },
-      "then": [{ "return": "pass" }]
-    }
-  ],
-  "else": [{ "return": "distinction" }]
-}
-```
-
-**Option B — nested `if` inside `else` (no new syntax):**
+**Decided:** no `elseif` syntax. Nested `if` inside `else` is the canonical pattern for chained boolean conditions — no new syntax, no second way to write the same logic. For dispatching on the value of a single expression, use the [Switch-Case Block](#switch-case-block) instead.
 
 ```json
 {
@@ -1097,6 +1072,33 @@ Two options for handling chained conditions without deeply nested if-else blocks
   ]
 }
 ```
+
+---
+
+### Switch-Case Block
+
+Dispatches on the value of one expression. The `switch` value is evaluated once, then each entry in `cases` is tested in order; the first matching case's `do` Block List executes and the block ends — there is no fall-through. If no case matches, the optional `default` Block List executes.
+
+Two match forms per case:
+
+- `"==": <value>` — matches when the switch value equals the given Argument.
+- `"in": [<value>, ...]` — matches when the switch value equals any element of the given array.
+
+All case values must be type-compatible with the `switch` expression — checked at rule compilation time. `switch` accepts any Argument (variable reference, function result, Data Source Literal, `call`).
+
+```json
+{
+  "switch": "$triage_color",
+  "cases": [
+    { "==": "red",              "do": [ { "return": "IMMEDIATE" } ] },
+    { "==": "orange",           "do": [ { "return": "VERY_URGENT" } ] },
+    { "in": ["yellow", "green"], "do": [ { "return": "STANDARD" } ] }
+  ],
+  "default": [ { "return": "UNCLASSIFIED" } ]
+}
+```
+
+Chained *boolean* conditions (each branch testing a different expression) are not switch material — use nested `if`/`else` for those.
 
 ---
 
@@ -1166,7 +1168,7 @@ The key distinction from Data Source Blocks:
 - **Data Source Block** — reads external data into the rule (inbound). Must not modify state.
 - **Action Block** — pushes data out from the rule (outbound). Does not return extractable data, only an optional status result.
 
-**Open decision:** Scope v1 to HTTP only, or include DB and FILE?
+**Decided:** v1 includes all three action types — HTTP, DB, and FILE (local/FTP/SFTP/S3). The ETL and integration use cases require outbound writes to all three transports.
 
 #### HTTP Action
 
@@ -1249,7 +1251,7 @@ Every Action Block accepts an optional `result` field naming a variable (with th
 | `db` | `affected_rows` (integer), `generated_id` (when the driver reports one) |
 | `file` | `path` (string), `bytes_written` (integer) |
 
-A failed action produces a structured error and stops execution (or transfers control to `catch`, if the Try/Catch feature is adopted). The `result` variable is only assigned on success.
+A failed action produces a structured error (`ACTION_FAILED`) and stops execution — see [Error Handling](#error-handling). The `result` variable is only assigned on success.
 
 ---
 
@@ -1513,9 +1515,9 @@ The `db` access type executes a SQL query against a relational database. The con
 
 ### Data Source Literal — `aggregate` and `transform` Values
 
-The valid values for `aggregate` and `transform` are not yet enumerated.
+**Decided:** the tables below are the final v1 enumerations of native `aggregate` and `transform` values.
 
-**`aggregate`** — controls how to reduce multiple extraction results:
+**`aggregate`** — controls how to reduce multiple extraction results. An aggregate is a **many-to-one function**: it takes the array of extraction matches and returns a single value (except `all`, which returns the array itself). Each native aggregate is defined over certain input types (e.g. `sum`, `min`, `max`, `avg` require numeric matches):
 
 | Value | Meaning |
 |---|---|
@@ -1526,6 +1528,24 @@ The valid values for `aggregate` and `transform` are not yet enumerated.
 | `sum` | Sum all numeric matches |
 | `min` | Minimum of numeric matches |
 | `max` | Maximum of numeric matches |
+| `avg` | Arithmetic mean of numeric matches, as `decimal` |
+
+**Custom aggregates via procedures.** The native list is extensible without leaving the formalism: `aggregate` also accepts a `call` to a procedure or rule defined in this spec, as long as the callee's contract is many-to-one — exactly one `input` of type `array` and a scalar `output`. The extraction matches are passed as the array argument.
+
+```json
+{
+  "var": "spread",
+  "type": "decimal",
+  "=": {
+    "source": "@readings",
+    "extract": { "jsonpath": "$.readings[*].value" },
+    "aggregate": { "call": "range_spread" },
+    "transform": "noop"
+  }
+}
+```
+
+Where `range_spread` is a procedure with `input: [ { "var": "values", "type": "array", "items": "decimal" } ]` and `output: { "type": "decimal" }`. The compile-time contract check is the same as any `call`.
 
 **`transform`** — post-extraction value conversion:
 
@@ -1548,7 +1568,7 @@ Example using non-default options:
 {
   "$totalScore": {
     "source": "@results",
-    "extract": { "jsonpath": ["$.scores[*]"] },
+    "extract": { "jsonpath": "$.scores[*]" },
     "aggregate": "sum",
     "transform": "noop"
   }
@@ -1557,28 +1577,9 @@ Example using non-default options:
 
 ---
 
-### jsonpath — Single vs Multi-Path
+### jsonpath — Single Path
 
-Currently `jsonpath` is always an array, but the multi-path semantics (try each path in order, use first non-null) are not defined.
-
-**Open decision:** Support multi-path array (try each path as a fallback), or simplify to a single string?
-
-**Multi-path (try each in order, use first non-null result):**
-
-```json
-{
-  "$sex": {
-    "source": "@patient",
-    "extract": {
-      "jsonpath": ["$.gender", "$.sex", "$.administrativeGender"]
-    },
-    "aggregate": "first",
-    "transform": "noop"
-  }
-}
-```
-
-**Single-path (plain string, simpler):**
+**Decided:** `jsonpath` (and `xpath`) take a **single path string**, not an array. A path identifies one expected piece of data with one meaning; "fallback" across paths makes no semantic sense — if the rule needs the patient's date of birth, that lives at one path, and no other path is a substitute for it. Sources with genuinely divergent layouts are different sources and should be handled with explicit logic (extract, `isNull` check, extract again) or separate rules, where the difference is visible instead of hidden in an extraction list.
 
 ```json
 {
@@ -1593,13 +1594,39 @@ Currently `jsonpath` is always an array, but the multi-path semantics (try each 
 }
 ```
 
+An array value for `jsonpath` or `xpath` is a compile-time error.
+
 ---
 
 ### Null / Missing Value Handling
 
-Define behaviour when a variable is unassigned or an extraction returns no match.
+**Decided:** Criterion has a **native `null` value**. It is assignable to any variable regardless of declared type, and any function, procedure, or rule may produce it as a result.
 
-Proposal: failed extraction returns `null`. Operations on `null` produce a runtime error unless a `default` is specified.
+**Producers of `null`:**
+
+- The JSON literal `null` in an assignment or dec-assign: `{ "$x": null }`.
+- An extraction (Data Source Literal) with no match — unless a `default` is specified.
+- `regexExtract` with no match.
+- `get` on a missing object key (use `has` to pre-check).
+- A `call` whose callee returns `null`.
+
+**Operating on `null`:** `isNull` is the only construct that accepts a possibly-null value; it returns `true`/`false` and is the canonical test. Every other operation — arithmetic, comparison (including `==`), logic, string and collection functions — produces a runtime error (`NULL_VALUE`) when an operand is `null`. Testing null via `{ "==": ["$x", null] }` is not supported; use `isNull`.
+
+**Inputs are non-nullable by default.** A caller may not pass `null` for a regular input — doing so is rejected with the same structured-error mechanism as a missing required input (`code: "NULL_INPUT"`). For expressiveness, an input may be explicitly marked nullable with the `optional` flag:
+
+```json
+{ "var": "middle_name", "type": "string", "optional": true }
+```
+
+Semantics of the three input modes:
+
+| Declaration | Caller omits it | Caller passes `null` |
+|---|---|---|
+| `{ "var": "x", "type": "t" }` | error `MISSING_REQUIRED_INPUT` | error `NULL_INPUT` |
+| `{ "var": "x", "type": "t", "default": v }` | value is `v` | error `NULL_INPUT` |
+| `{ "var": "x", "type": "t", "optional": true }` | value is `null` | value is `null` |
+
+`optional` and `default` may be combined: omitted → `default`, explicit `null` → `null`. The `optional` flag applies equally to rule inputs and local procedure inputs. Logic receiving an `optional` input is expected to guard it with `isNull` before use.
 
 **`default` field on Data Source Literal:**
 
@@ -1607,7 +1634,7 @@ Proposal: failed extraction returns `null`. Operations on `null` produce a runti
 {
   "$age": {
     "source": "@patient",
-    "extract": { "jsonpath": ["$.age"] },
+    "extract": { "jsonpath": "$.age" },
     "aggregate": "first",
     "transform": "toInt",
     "default": 0
@@ -1629,9 +1656,7 @@ Proposal: failed extraction returns `null`. Operations on `null` produce a runti
 
 ### Error Handling
 
-**Open decision:** Rule-level error propagation only (simpler, recommended for v1), or explicit try/catch blocks?
-
-**Option A — error propagation (no new syntax):** Rule execution stops and returns a structured error object to the caller. Implementors handle it at the host level.
+**Decided:** error handling is an **engine-internal** concern, not a user-facing language feature. There is no `try`/`catch` construct and no error-typed values in rule logic. The engine checks for errors and performs its own internal exception handling at every step; when a runtime failure occurs, rule execution stops and a structured error object is returned to the caller. Implementors handle it at the host level.
 
 Error object shape:
 
@@ -1645,23 +1670,21 @@ Error object shape:
 }
 ```
 
-**Option B — try/catch block:**
+Defined error codes (extensible by implementations, which must document additions):
 
-```json
-{
-  "try": [
-    {
-      "source": "patient",
-      "type": "JSON",
-      "access": { "type": "http", "url": "https://my-fhir-server/Patient/1234", "method": "GET" }
-    },
-    { "$sex": { "source": "@patient", "extract": { "jsonpath": ["$.gender"] }, "aggregate": "first", "transform": "noop" } }
-  ],
-  "catch": [
-    { "return": false }
-  ]
-}
-```
+| Code | Produced by |
+|---|---|
+| `MISSING_REQUIRED_INPUT` | Required input not provided (before execution) |
+| `NULL_INPUT` | `null` passed for a non-`optional` input (before execution) |
+| `NULL_VALUE` | Operation on a `null` operand |
+| `DATA_SOURCE_UNAVAILABLE` | Data source fetch failed (after retries, if configured) |
+| `ACTION_FAILED` | Action execution failed (after retries, if configured) |
+| `CONVERSION_ERROR` | Failed type conversion (`toInt` of `"abc"`, unparsable date, …) |
+| `MAX_ITERATIONS_EXCEEDED` | `while` exceeded its `max_iterations` or the engine's global cap |
+| `SECRET_NOT_FOUND` | Unresolvable secret reference |
+| `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
+
+Resilience belongs in configuration, not control flow: use `retry`/`timeout` on access types for transient failures, extraction `default` for missing data, and validation logic (`isNull`, `matches`, `has`) to skip bad records before performing a failable operation.
 
 ---
 
@@ -1682,15 +1705,31 @@ Invalid: `1count` (starts with digit), `my-var` (hyphen not allowed), `my var` (
 
 ### Type Coercion Rules
 
-**Open decision:** Strict typing (no implicit coercion) or permissive (automatic widening)?
+**Decided: permissive widening.** Lossless conversions are applied implicitly; lossy conversions are never implicit — they require an explicit conversion function or extraction `transform`.
 
-Recommendation for v1: strict typing. No implicit coercion. Assigning a `decimal` to an `integer` variable is a runtime error. Use explicit `transform` in Data Source Literals or string conversion functions for type changes.
+Implicit (lossless) conversions:
+
+| From | To | Where |
+|---|---|---|
+| `integer` | `decimal` | assignments, function arguments, comparisons, mixed arithmetic |
+| `boolean`, `integer`, `decimal`, `date`, `datetime` | `string` | `concat` arguments only — each value is converted as by `toString` |
+
+Everything outside this table is a type mismatch. Lossy conversions (`decimal`→`integer`, `string`→number, `datetime`→`date`, …) must be written explicitly (`toInt`, `toDecimal`, `formatDate`, …). When the offending types are statically known the mismatch is a compile-time error; when the value originates from dynamic data (extraction, object `get`) it surfaces as a runtime `CONVERSION_ERROR`.
+
+```json
+{ "var": "ratio", "type": "decimal", "=": "$count" }
+```
+Valid — `$count` is `integer`, widened on assignment.
+
+```json
+{ "concat": ["total: ", "$count"] }
+```
+Valid — `$count` converted to string inside `concat`.
 
 ```json
 { "var": "age", "type": "integer", "=": 3.14 }
 ```
-
-The above must produce a runtime error, not silently truncate to `3`.
+`ERROR: type mismatch — cannot assign 'decimal' to 'integer' (no implicit narrowing; use toInt)` — never silently truncated to `3`.
 
 ---
 
@@ -1756,7 +1795,7 @@ A document may declare private helpers in a top-level `procedures` array. Each e
 }
 ```
 
-An error returned by a callee propagates to the caller and stops execution, exactly as a failed data source does (subject to the Error Handling decision).
+An error returned by a callee propagates to the caller and stops execution (`CALL_FAILED`, with the callee's error nested under `cause`), exactly as a failed data source does — see [Error Handling](#error-handling).
 
 ---
 
@@ -2012,7 +2051,7 @@ The Data Source Literal `transform` values are also available as ordinary functi
 
 ### XML Sources and XPath Extraction
 
-Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. The `extract` object accepts an `xpath` array with the same multi-path fallback semantics: each expression is tried in order and the first non-empty result is used. `aggregate` and `transform` apply unchanged.
+Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. The `extract` object takes a single `xpath` expression string — same single-path rule as `jsonpath`. `aggregate` and `transform` apply unchanged.
 
 ```json
 {
@@ -2034,7 +2073,7 @@ Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. Th
   "=": {
     "source": "@cda_doc",
     "extract": {
-      "xpath": ["//patient/administrativeGenderCode/@code", "//patient/gender/text()"]
+      "xpath": "//patient/administrativeGenderCode/@code"
     },
     "aggregate": "first",
     "transform": "toLower"
@@ -2094,17 +2133,34 @@ Retries apply only to transport-level failures and, for HTTP, to `5xx` responses
 
 ---
 
-### Custom / Extensible Access Types
+### Access Type Libraries
 
-> **Status: Discussion only.** Not a hard requirement for v1. The intent is to explore whether the access type system should be open to user-defined extensions and what the implementation contract would look like.
-
-Criterion's built-in access types (`http`, `db`, `file`) cover common integration patterns. Real-world deployments often need domain-specific transports: FHIR-specific clients with built-in capability negotiation and SMART on FHIR auth, proprietary EHR connectors, or other specialized protocols. Rather than extending the core spec for every integration, the access type system could be made extensible: users define a custom type name in the rule, then provide a corresponding implementation in code.
-
-Note that some custom types are thin wrappers over a built-in type — for example, a `fhir` access type is essentially HTTP with FHIR-specific defaults and SMART on FHIR authentication baked in. Extensibility is still useful in these cases because it encapsulates the specialization and keeps rules concise.
+**Decided:** there is no "custom/extension access type" concept and no reserved namespace. Access types work like procedures: there are **native** ones (`http`, `db`, `file`) and there are **library** ones — declared in the same Criterion syntax, not in engine SDK code. Type names are plain strings; a library access type may become native in a later spec version without rules changing shape.
 
 #### Concept
 
-A custom access type is identified by a user-defined name. The rule engine resolves that name to a registered implementation at startup. The `access` object is passed as-is to the implementation — the engine does not interpret its fields beyond variable resolution.
+A library access type is a named, parameterized access definition that expands to a native (or other library) access configuration. It encapsulates a specialization — a FHIR client is HTTP with FHIR defaults baked in — while staying inside the formalism:
+
+```json
+{
+  "access_type": "fhir",
+  "params": [
+    { "var": "server",   "type": "string" },
+    { "var": "resource", "type": "string" },
+    { "var": "res_id",   "type": "string" },
+    { "var": "token",    "type": "string" }
+  ],
+  "access": {
+    "type": "http",
+    "url": "$server/$resource/$res_id",
+    "method": "GET",
+    "auth": { "type": "bearer", "token": "$token" },
+    "headers": { "Accept": "application/fhir+json" }
+  }
+}
+```
+
+Using it in a rule is indistinguishable from using a native type — the fields of the `access` object are the library type's declared `params`:
 
 ```json
 {
@@ -2114,42 +2170,18 @@ A custom access type is identified by a user-defined name. The rule engine resol
     "type": "fhir",
     "server": "$fhirBaseUrl",
     "resource": "Patient",
-    "id": "$patient_id",
-    "auth": {
-      "type": "smart",
-      "client_id": "$clientId",
-      "client_secret": "$clientSecret",
-      "token_url": "$tokenUrl"
-    }
+    "res_id": "$patient_id",
+    "token": "$authToken"
   }
 }
 ```
 
-#### Implementation Contract
+At compilation the engine resolves the name — native types first, then library definitions — and expands the library access into its underlying native configuration, checking the supplied fields against the declared `params` exactly as `call` arguments are checked against a procedure's `input`. Everything downstream (variable resolution, secrets, `timeout`/`retry`, caching, error handling) applies to the expanded native access unchanged.
 
-An implementor extends a base class or implements an interface provided by the engine SDK. The contract covers two operations, one per direction:
+#### Libraries and Export
 
-| Method | Direction | Used by |
-|---|---|---|
-| `fetch(accessConfig, resolvedVars)` | inbound | Data Source Block |
-| `send(accessConfig, resolvedVars, payload)` | outbound | Action Block |
+Mirroring local `procedures`, a document may also declare private access types in a top-level `access_types` array (same definition shape), usable only within that document.
 
-The engine handles variable resolution (substituting `$variable` references in `accessConfig` before calling the implementation), result caching, and error propagation. The implementation handles only the transport and returns a raw value or throws a typed error.
+Library definitions (access types, and reusable procedures alike) live in libraries that editors let rule authors select from. When a rule is exported for an engine to execute, **all its dependencies are bundled with it** — including every library definition it references. A rule package is therefore self-contained: the engine needs no out-of-band plugin installation to run it.
 
-#### Discovery and Registration
-
-Two registration strategies are common:
-
-1. **Explicit registration** — the engine configuration maps custom type names to implementation classes. Simple and predictable.
-2. **Service discovery** — the engine scans a plugin directory or classpath for implementations that declare their type name via metadata (e.g. Java SPI, Python package entry points). Enables drop-in deployment without modifying engine configuration.
-
-#### Type Naming
-
-**Open question:** Should custom type names live in a reserved namespace to avoid collisions with future built-in types, or use plain strings registered at startup?
-
-- **Option A — plain name** (`"type": "fhir"`): simpler to write, but a future built-in named `fhir` would conflict.
-- **Option B — namespaced** (`"type": "ext:fhir"`): unambiguous, slightly more verbose.
-
-#### Compile-Time Validation
-
-If the engine has access to a schema for the custom type's `access` object at compile time (e.g. a JSON Schema), it can validate the rule at compile time, matching the behaviour of built-in types. Without a schema, validation is deferred to execution time and errors surface as runtime failures.
+Because library types expand to native configurations, compile-time validation is always available — there is no schema-less deferred-validation case.

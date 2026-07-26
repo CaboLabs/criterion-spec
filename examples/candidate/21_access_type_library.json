@@ -1,0 +1,51 @@
+{
+  "name": "FHIR Patient Via Access Type Library",
+  "id": "candidate-access-type-library-v1",
+  "version": "1.0.0",
+  "description": "Access Type Library: the 'fhir' access type is declared in Criterion syntax (access_type + params) and expands to a native http access at compile time. The rule uses it exactly like a native type. NOTE: Access Type Libraries are a Candidate Feature; the access_type definition would normally live in a shared library bundled on export, shown inline here for completeness",
+  "access_types": [
+    {
+      "access_type": "fhir",
+      "params": [
+        { "var": "server",   "type": "string" },
+        { "var": "resource", "type": "string" },
+        { "var": "res_id",   "type": "string" },
+        { "var": "token",    "type": "string" }
+      ],
+      "access": {
+        "type": "http",
+        "url": "$server/$resource/$res_id",
+        "method": "GET",
+        "auth": { "type": "bearer", "token": "$token" },
+        "headers": { "Accept": "application/fhir+json" }
+      }
+    }
+  ],
+  "input": [
+    { "var": "fhir_base_url", "type": "string" },
+    { "var": "patient_id",    "type": "string" },
+    { "var": "auth_token",    "type": "string" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    {
+      "source": "patient",
+      "type": "JSON",
+      "access": {
+        "type": "fhir",
+        "server": "$fhir_base_url",
+        "resource": "Patient",
+        "res_id": "$patient_id",
+        "token": "$auth_token"
+      }
+    },
+    {
+      "return": {
+        "source": "@patient",
+        "extract": { "jsonpath": "$.gender" },
+        "aggregate": "first",
+        "transform": "toLower"
+      }
+    }
+  ]
+}

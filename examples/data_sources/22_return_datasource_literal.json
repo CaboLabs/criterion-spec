@@ -1,10 +1,17 @@
 {
   "name": "Patient Sex Lookup",
-  "description": "Fetches a patient document over HTTP and returns a value extracted from it directly in the Return Block (Return Block Data Source Literal), using multi-path jsonpath fallback: each path is tried in order and the first non-null result is used",
+  "id": "data-sources-return-datasource-literal-v1",
+  "version": "1.0.0",
+  "description": "Fetches a patient document over HTTP and returns a value extracted from it directly in the Return Block (Return Block Data Source Literal), using a single jsonpath expression",
   "input": [
-    { "var": "patient_id", "type": "string" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
       "source": "patient",
@@ -19,7 +26,7 @@
       "return": {
         "source": "@patient",
         "extract": {
-          "jsonpath": ["$.gender", "$.sex", "$.administrativeGender"]
+          "jsonpath": "$.gender"
         },
         "aggregate": "first",
         "transform": "toLower"

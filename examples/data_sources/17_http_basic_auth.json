@@ -1,12 +1,25 @@
 {
   "name": "Lab Results Basic Auth",
+  "id": "data-sources-http-basic-auth-v1",
+  "version": "1.0.0",
   "description": "Fetches lab results over HTTP using basic authentication (username/password) and returns the number of results. Covers the basic auth strategy",
   "input": [
-    { "var": "patient_id", "type": "string" },
-    { "var": "lab_user",   "type": "string" },
-    { "var": "lab_pass",   "type": "string" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "lab_user",
+      "type": "string"
+    },
+    {
+      "var": "lab_pass",
+      "type": "string"
+    }
   ],
-  "output": { "type": "integer" },
+  "output": {
+    "type": "integer"
+  },
   "logic": [
     {
       "source": "lab_results",
@@ -30,11 +43,15 @@
       "type": "integer",
       "=": {
         "source": "@lab_results",
-        "extract": { "jsonpath": ["$.results[*]"] },
+        "extract": {
+          "jsonpath": "$.results[*]"
+        },
         "aggregate": "count",
         "transform": "noop"
       }
     },
-    { "return": "$total" }
+    {
+      "return": "$total"
+    }
   ]
 }

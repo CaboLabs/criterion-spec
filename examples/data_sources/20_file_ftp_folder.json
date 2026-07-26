@@ -1,13 +1,29 @@
 {
   "name": "FTP Daily Feed Total",
+  "id": "data-sources-file-ftp-folder-v1",
+  "version": "1.0.0",
   "description": "Reads all CSV feed files matching a glob from a remote FTP directory (default port 21, semicolon delimiter, in-path variable substitution) and sums the amount column across all rows. Covers the ftp protocol, directory filter and csv_options",
   "input": [
-    { "var": "ftp_host",  "type": "string" },
-    { "var": "feed_date", "type": "string" },
-    { "var": "ftp_user", "type": "string" },
-    { "var": "ftp_pass", "type": "string" }
+    {
+      "var": "ftp_host",
+      "type": "string"
+    },
+    {
+      "var": "feed_date",
+      "type": "string"
+    },
+    {
+      "var": "ftp_user",
+      "type": "string"
+    },
+    {
+      "var": "ftp_pass",
+      "type": "string"
+    }
   ],
-  "output": { "type": "decimal" },
+  "output": {
+    "type": "decimal"
+  },
   "logic": [
     {
       "source": "daily_feeds",
@@ -36,11 +52,15 @@
       "type": "decimal",
       "=": {
         "source": "@daily_feeds",
-        "extract": { "jsonpath": ["$[*].amount"] },
+        "extract": {
+          "jsonpath": "$[*].amount"
+        },
         "aggregate": "sum",
         "transform": "toDecimal"
       }
     },
-    { "return": "$total_amount" }
+    {
+      "return": "$total_amount"
+    }
   ]
 }

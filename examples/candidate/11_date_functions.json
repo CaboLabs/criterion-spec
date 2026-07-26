@@ -1,26 +1,111 @@
 {
   "name": "Date Functions Showcase",
+  "id": "candidate-date-functions-v1",
+  "version": "1.0.0",
   "description": "Exercises every date/time function: now, today, parseDate, parseDatetime, formatDate, dateAdd, dateDiff and yearsAgo. NOTE: Date and Time Functions are a Candidate Feature",
   "input": [
-    { "var": "birth_date_text", "type": "string" },
-    { "var": "visit_text",      "type": "string" }
-  ],
-  "output": { "type": "string" },
-  "logic": [
-    { "var": "birth_date", "type": "date",     "=": { "parseDate": ["$birth_date_text", "dd/MM/yyyy"] } },
-    { "var": "visit_at",   "type": "datetime", "=": { "parseDatetime": ["$visit_text", "yyyy-MM-dd HH:mm:ss"] } },
-    { "var": "cutoff",     "type": "datetime", "=": { "dateAdd": [{ "now": [] }, -30, "days"] } },
-    { "var": "age_days",   "type": "integer",  "=": { "dateDiff": [{ "today": [] }, "$birth_date", "days"] } },
     {
-      "if": { "&&": [
-        { "yearsAgo": ["$birth_date", 18] },
-        { ">": ["$visit_at", "$cutoff"] }
-      ] },
+      "var": "birth_date_text",
+      "type": "string"
+    },
+    {
+      "var": "visit_text",
+      "type": "string"
+    }
+  ],
+  "output": {
+    "type": "string"
+  },
+  "logic": [
+    {
+      "var": "birth_date",
+      "type": "date",
+      "=": {
+        "parseDate": [
+          "$birth_date_text",
+          "dd/MM/yyyy"
+        ]
+      }
+    },
+    {
+      "var": "visit_at",
+      "type": "datetime",
+      "=": {
+        "parseDatetime": [
+          "$visit_text",
+          "yyyy-MM-dd HH:mm:ss"
+        ]
+      }
+    },
+    {
+      "var": "cutoff",
+      "type": "datetime",
+      "=": {
+        "dateAdd": [
+          {
+            "now": []
+          },
+          -30,
+          "days"
+        ]
+      }
+    },
+    {
+      "var": "age_days",
+      "type": "integer",
+      "=": {
+        "dateDiff": [
+          {
+            "today": []
+          },
+          "$birth_date",
+          "days"
+        ]
+      }
+    },
+    {
+      "if": {
+        "&&": [
+          {
+            "yearsAgo": [
+              "$birth_date",
+              18
+            ]
+          },
+          {
+            ">": [
+              "$visit_at",
+              "$cutoff"
+            ]
+          }
+        ]
+      },
       "then": [
-        { "return": { "concat": ["RECENT ADULT VISIT ", { "formatDate": ["$visit_at", "yyyy-MM-dd"] }] } }
+        {
+          "return": {
+            "concat": [
+              "RECENT ADULT VISIT ",
+              {
+                "formatDate": [
+                  "$visit_at",
+                  "yyyy-MM-dd"
+                ]
+              }
+            ]
+          }
+        }
       ],
       "else": [
-        { "return": { "concat": ["AGE DAYS ", { "toString": "$age_days" }] } }
+        {
+          "return": {
+            "concat": [
+              "AGE DAYS ",
+              {
+                "toString": "$age_days"
+              }
+            ]
+          }
+        }
       ]
     }
   ]

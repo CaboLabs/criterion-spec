@@ -1,19 +1,80 @@
 {
   "name": "Basic Arithmetic",
+  "id": "basic-arithmetic-v1",
+  "version": "1.0.0",
   "description": "Demonstrates all arithmetic operators: +, -, *, /, %, ++, --",
   "input": [
-    { "var": "a", "type": "integer" },
-    { "var": "b", "type": "integer" }
+    {
+      "var": "a",
+      "type": "integer"
+    },
+    {
+      "var": "b",
+      "type": "integer"
+    }
   ],
-  "output": { "type": "decimal" },
+  "output": {
+    "type": "decimal"
+  },
   "logic": [
-    { "var": "sum",       "type": "integer", "=": { "+": ["$a", "$b"] } },
-    { "var": "diff",      "type": "integer", "=": { "-": ["$a", "$b"] } },
-    { "var": "product",   "type": "integer", "=": { "*": ["$a", "$b"] } },
-    { "var": "quotient",  "type": "decimal", "=": { "/": ["$a", "$b"] } },
-    { "var": "remainder", "type": "integer", "=": { "%": ["$a", "$b"] } },
-    { "++": "$a" },
-    { "--": "$b" },
-    { "return": "$quotient" }
+    {
+      "var": "sum",
+      "type": "integer",
+      "=": {
+        "+": [
+          "$a",
+          "$b"
+        ]
+      }
+    },
+    {
+      "var": "diff",
+      "type": "integer",
+      "=": {
+        "-": [
+          "$a",
+          "$b"
+        ]
+      }
+    },
+    {
+      "var": "product",
+      "type": "integer",
+      "=": {
+        "*": [
+          "$a",
+          "$b"
+        ]
+      }
+    },
+    {
+      "var": "quotient",
+      "type": "decimal",
+      "=": {
+        "/": [
+          "$a",
+          "$b"
+        ]
+      }
+    },
+    {
+      "var": "remainder",
+      "type": "integer",
+      "=": {
+        "%": [
+          "$a",
+          "$b"
+        ]
+      }
+    },
+    {
+      "++": "$a"
+    },
+    {
+      "--": "$b"
+    },
+    {
+      "return": "$quotient"
+    }
   ]
 }

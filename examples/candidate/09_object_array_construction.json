@@ -1,13 +1,29 @@
 {
   "name": "Patient Summary Mapping",
+  "id": "candidate-object-array-construction-v1",
+  "version": "1.0.0",
   "description": "Builds a new object with the explicit object constructor, including a nested array constructor and computed fields — the core of the data mapping use case. NOTE: Object and Array Construction is a Candidate Feature",
   "input": [
-    { "var": "patient_id",    "type": "string" },
-    { "var": "weight_kg",     "type": "decimal" },
-    { "var": "height_m",      "type": "decimal" },
-    { "var": "source_system", "type": "string" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "weight_kg",
+      "type": "decimal"
+    },
+    {
+      "var": "height_m",
+      "type": "decimal"
+    },
+    {
+      "var": "source_system",
+      "type": "string"
+    }
   ],
-  "output": { "type": "object" },
+  "output": {
+    "type": "object"
+  },
   "logic": [
     {
       "var": "summary",
@@ -15,12 +31,29 @@
       "=": {
         "object": {
           "id": "$patient_id",
-          "bmi": { "/": ["$weight_kg", { "*": ["$height_m", "$height_m"] }] },
+          "bmi": {
+            "/": [
+              "$weight_kg",
+              {
+                "*": [
+                  "$height_m",
+                  "$height_m"
+                ]
+              }
+            ]
+          },
           "reviewed": false,
-          "tags": { "array": ["intake", "$source_system"] }
+          "tags": {
+            "array": [
+              "intake",
+              "$source_system"
+            ]
+          }
         }
       }
     },
-    { "return": "$summary" }
+    {
+      "return": "$summary"
+    }
   ]
 }

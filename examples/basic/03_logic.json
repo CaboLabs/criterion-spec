@@ -1,21 +1,75 @@
 {
   "name": "Access Control Check",
+  "id": "basic-logic-v1",
+  "version": "1.0.0",
   "description": "Demonstrates all logic operators: &&, ||, !, xor",
   "input": [
-    { "var": "is_active",    "type": "boolean" },
-    { "var": "is_admin",     "type": "boolean" },
-    { "var": "is_read_only", "type": "boolean" }
+    {
+      "var": "is_active",
+      "type": "boolean"
+    },
+    {
+      "var": "is_admin",
+      "type": "boolean"
+    },
+    {
+      "var": "is_read_only",
+      "type": "boolean"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
-    { "var": "can_write",    "type": "boolean", "=": { "&&":  ["$is_active", "$is_admin"] } },
-    { "var": "can_access",   "type": "boolean", "=": { "||":  ["$is_admin", "$is_read_only"] } },
-    { "var": "is_locked",    "type": "boolean", "=": { "!":   "$is_active" } },
-    { "var": "one_role_only","type": "boolean", "=": { "xor": ["$is_admin", "$is_read_only"] } },
+    {
+      "var": "can_write",
+      "type": "boolean",
+      "=": {
+        "&&": [
+          "$is_active",
+          "$is_admin"
+        ]
+      }
+    },
+    {
+      "var": "can_access",
+      "type": "boolean",
+      "=": {
+        "||": [
+          "$is_admin",
+          "$is_read_only"
+        ]
+      }
+    },
+    {
+      "var": "is_locked",
+      "type": "boolean",
+      "=": {
+        "!": "$is_active"
+      }
+    },
+    {
+      "var": "one_role_only",
+      "type": "boolean",
+      "=": {
+        "xor": [
+          "$is_admin",
+          "$is_read_only"
+        ]
+      }
+    },
     {
       "if": "$is_locked",
-      "then": [{ "return": false }],
-      "else": [{ "return": "$can_write" }]
+      "then": [
+        {
+          "return": false
+        }
+      ],
+      "else": [
+        {
+          "return": "$can_write"
+        }
+      ]
     }
   ]
 }

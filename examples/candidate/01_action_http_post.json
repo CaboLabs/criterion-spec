@@ -1,15 +1,33 @@
 {
   "name": "Notify On High Score",
+  "id": "candidate-action-http-post-v1",
+  "version": "1.0.0",
   "description": "Posts a notification to a webhook when the score exceeds a threshold. NOTE: Action Blocks are a Candidate Feature — this example follows the HTTP Action syntax proposed in the spec's Candidate Features section",
   "input": [
-    { "var": "score",      "type": "integer" },
-    { "var": "auth_token", "type": "string" },
-    { "var": "payload",    "type": "object" }
+    {
+      "var": "score",
+      "type": "integer"
+    },
+    {
+      "var": "auth_token",
+      "type": "string"
+    },
+    {
+      "var": "payload",
+      "type": "object"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
-      "if": { ">": ["$score", 90] },
+      "if": {
+        ">": [
+          "$score",
+          90
+        ]
+      },
       "then": [
         {
           "action": "http",
@@ -22,10 +40,14 @@
           "body": "$payload",
           "result": "$httpResponse"
         },
-        { "return": true }
+        {
+          "return": true
+        }
       ],
       "else": [
-        { "return": false }
+        {
+          "return": false
+        }
       ]
     }
   ]

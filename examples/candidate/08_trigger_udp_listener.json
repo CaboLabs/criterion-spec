@@ -1,5 +1,7 @@
 {
   "name": "Syslog Severity Filter",
+  "id": "candidate-trigger-udp-listener-v1",
+  "version": "1.0.0",
   "description": "Engine-hosted UDP listener: each datagram received on port 5514 invokes the rule once as a text message. Returns true when the datagram reports an error-level event. NOTE: Triggers are a Candidate Feature",
   "trigger": {
     "type": "udp_listener",
@@ -8,10 +10,22 @@
     "bind": "datagram"
   },
   "input": [
-    { "var": "datagram", "type": "string" }
+    {
+      "var": "datagram",
+      "type": "string"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
-    { "return": { "matches": ["$datagram", "\\b(ERROR|CRITICAL)\\b"] } }
+    {
+      "return": {
+        "matches": [
+          "$datagram",
+          "\\b(ERROR|CRITICAL)\\b"
+        ]
+      }
+    }
   ]
 }

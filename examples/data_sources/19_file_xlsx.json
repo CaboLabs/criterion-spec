@@ -1,7 +1,11 @@
 {
   "name": "Reference Codes Lookup",
+  "id": "data-sources-file-xlsx-v1",
+  "version": "1.0.0",
   "description": "Reads a reference table from a local XLSX file (first sheet) and returns the number of code rows. Covers the xlsx file format",
-  "output": { "type": "integer" },
+  "output": {
+    "type": "integer"
+  },
   "logic": [
     {
       "source": "reference_table",
@@ -17,11 +21,15 @@
       "type": "integer",
       "=": {
         "source": "@reference_table",
-        "extract": { "jsonpath": ["$[*]"] },
+        "extract": {
+          "jsonpath": "$[*]"
+        },
         "aggregate": "count",
         "transform": "noop"
       }
     },
-    { "return": "$row_count" }
+    {
+      "return": "$row_count"
+    }
   ]
 }

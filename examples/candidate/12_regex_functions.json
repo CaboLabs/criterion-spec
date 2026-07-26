@@ -1,29 +1,76 @@
 {
   "name": "Phone Normalizer",
+  "id": "candidate-regex-functions-v1",
+  "version": "1.0.0",
   "description": "Exercises the regex functions: matches for validation, regexExtract with a capture group, and regexReplace for cleanup. NOTE: Regular Expression Functions are a Candidate Feature",
   "input": [
-    { "var": "phone", "type": "string" }
+    {
+      "var": "phone",
+      "type": "string"
+    }
   ],
-  "output": { "type": "string" },
+  "output": {
+    "type": "string"
+  },
   "logic": [
     {
-      "if": { "!": { "matches": ["$phone", "^[-() 0-9]+$"] } },
-      "then": [ { "return": "INVALID" } ]
+      "if": {
+        "!": {
+          "matches": [
+            "$phone",
+            "^[-() 0-9]+$"
+          ]
+        }
+      },
+      "then": [
+        {
+          "return": "INVALID"
+        }
+      ]
     },
     {
       "var": "area_code",
       "type": "string",
-      "=": { "regexExtract": ["$phone", "\\((\\d{3})\\)", 1] }
+      "=": {
+        "regexExtract": [
+          "$phone",
+          "\\((\\d{3})\\)",
+          1
+        ]
+      }
     },
     {
       "var": "digits",
       "type": "string",
-      "=": { "regexReplace": ["$phone", "[^0-9]", ""] }
+      "=": {
+        "regexReplace": [
+          "$phone",
+          "[^0-9]",
+          ""
+        ]
+      }
     },
     {
-      "if": { "isNull": "$area_code" },
-      "then": [ { "return": "$digits" } ],
-      "else": [ { "return": { "concat": ["+1-", "$area_code", "-", "$digits"] } } ]
+      "if": {
+        "isNull": "$area_code"
+      },
+      "then": [
+        {
+          "return": "$digits"
+        }
+      ],
+      "else": [
+        {
+          "return": {
+            "concat": [
+              "+1-",
+              "$area_code",
+              "-",
+              "$digits"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

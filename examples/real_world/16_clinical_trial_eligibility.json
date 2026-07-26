@@ -4,15 +4,38 @@
   "description": "Determines patient eligibility for a clinical trial based on age range, active diagnosis code, and average HbA1c over a lookback window. Combines two FHIR HTTP sources and one database source.",
   "version": "1.0.0",
   "input": [
-    { "var": "patient_id",         "type": "string"  },
-    { "var": "auth_token",         "type": "string"  },
-    { "var": "min_age",            "type": "integer" },
-    { "var": "max_age",            "type": "integer" },
-    { "var": "required_diagnosis", "type": "string"  },
-    { "var": "max_hba1c",          "type": "decimal" },
-    { "var": "lab_cutoff_date",    "type": "date"    }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "auth_token",
+      "type": "string"
+    },
+    {
+      "var": "min_age",
+      "type": "integer"
+    },
+    {
+      "var": "max_age",
+      "type": "integer"
+    },
+    {
+      "var": "required_diagnosis",
+      "type": "string"
+    },
+    {
+      "var": "max_hba1c",
+      "type": "decimal"
+    },
+    {
+      "var": "lab_cutoff_date",
+      "type": "date"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
       "source": "patient",
@@ -21,8 +44,13 @@
         "type": "http",
         "url": "https://fhir.example.org/Patient/$patient_id",
         "method": "GET",
-        "auth": { "type": "bearer", "token": "$auth_token" },
-        "headers": { "Accept": "application/fhir+json" }
+        "auth": {
+          "type": "bearer",
+          "token": "$auth_token"
+        },
+        "headers": {
+          "Accept": "application/fhir+json"
+        }
       }
     },
     {
@@ -32,7 +60,10 @@
         "type": "http",
         "url": "https://fhir.example.org/Condition",
         "method": "GET",
-        "auth": { "type": "bearer", "token": "$auth_token" },
+        "auth": {
+          "type": "bearer",
+          "token": "$auth_token"
+        },
         "params": {
           "patient": "$patient_id",
           "clinical-status": "active"
@@ -46,7 +77,10 @@
         "type": "db",
         "connection": "clinical_db",
         "query": "SELECT AVG(value) AS avg_hba1c FROM lab_results WHERE patient_id = $1 AND code = 'HBA1C' AND result_date >= $2",
-        "params": ["$patient_id", "$lab_cutoff_date"]
+        "params": [
+          "$patient_id",
+          "$lab_cutoff_date"
+        ]
       }
     },
     {
@@ -54,7 +88,9 @@
       "type": "integer",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.age"] },
+        "extract": {
+          "jsonpath": "$.age"
+        },
         "aggregate": "first",
         "transform": "toInt"
       }
@@ -64,7 +100,9 @@
       "type": "string",
       "=": {
         "source": "@conditions",
-        "extract": { "jsonpath": ["$.entry[0].resource.code.coding[0].code"] },
+        "extract": {
+          "jsonpath": "$.entry[0].resource.code.coding[0].code"
+        },
         "aggregate": "first",
         "transform": "noop"
       }
@@ -74,7 +112,9 @@
       "type": "decimal",
       "=": {
         "source": "@lab_summary",
-        "extract": { "jsonpath": ["$.avg_hba1c"] },
+        "extract": {
+          "jsonpath": "$.avg_hba1c"
+        },
         "aggregate": "first",
         "transform": "toDecimal"
       }
@@ -82,23 +122,55 @@
     {
       "var": "age_ok",
       "type": "boolean",
-      "=": { "&&": [
-        { ">=": ["$age", "$min_age"] },
-        { "<=": ["$age", "$max_age"] }
-      ]}
+      "=": {
+        "&&": [
+          {
+            ">=": [
+              "$age",
+              "$min_age"
+            ]
+          },
+          {
+            "<=": [
+              "$age",
+              "$max_age"
+            ]
+          }
+        ]
+      }
     },
     {
       "var": "diagnosis_ok",
       "type": "boolean",
-      "=": { "==": ["$diagnosis_code", "$required_diagnosis"] }
+      "=": {
+        "==": [
+          "$diagnosis_code",
+          "$required_diagnosis"
+        ]
+      }
     },
     {
       "var": "lab_ok",
       "type": "boolean",
-      "=": { "<=": ["$avg_hba1c", "$max_hba1c"] }
+      "=": {
+        "<=": [
+          "$avg_hba1c",
+          "$max_hba1c"
+        ]
+      }
     },
     {
-      "return": { "&&": ["$age_ok", { "&&": ["$diagnosis_ok", "$lab_ok"] }] }
+      "return": {
+        "&&": [
+          "$age_ok",
+          {
+            "&&": [
+              "$diagnosis_ok",
+              "$lab_ok"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

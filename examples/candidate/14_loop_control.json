@@ -1,30 +1,93 @@
 {
   "name": "Bounded Batch Processing",
+  "id": "candidate-loop-control-v1",
+  "version": "1.0.0",
   "description": "Loop control: continue to skip empty records, break to stop at a processing cap, and a while loop bounded by max_iterations. NOTE: Loop Control is a Candidate Feature",
   "input": [
-    { "var": "records", "type": "array", "items": "string" },
-    { "var": "target",  "type": "integer" }
+    {
+      "var": "records",
+      "type": "array",
+      "items": "string"
+    },
+    {
+      "var": "target",
+      "type": "integer"
+    }
   ],
-  "output": { "type": "integer" },
+  "output": {
+    "type": "integer"
+  },
   "logic": [
-    { "var": "processed", "type": "integer", "=": 0 },
+    {
+      "var": "processed",
+      "type": "integer",
+      "=": 0
+    },
     {
       "forEach": "$records",
       "as": "rec",
       "do": [
-        { "if": { "==": ["$rec", ""] },        "then": [ { "continue": true } ] },
-        { "if": { ">=": ["$processed", 100] }, "then": [ { "break": true } ] },
-        { "$processed": { "++": "$processed" } }
+        {
+          "if": {
+            "==": [
+              "$rec",
+              ""
+            ]
+          },
+          "then": [
+            {
+              "continue": true
+            }
+          ]
+        },
+        {
+          "if": {
+            ">=": [
+              "$processed",
+              100
+            ]
+          },
+          "then": [
+            {
+              "break": true
+            }
+          ]
+        },
+        {
+          "$processed": {
+            "++": "$processed"
+          }
+        }
       ]
     },
-    { "var": "count", "type": "integer", "=": 0 },
     {
-      "while": { "<": ["$count", "$target"] },
+      "var": "count",
+      "type": "integer",
+      "=": 0
+    },
+    {
+      "while": {
+        "<": [
+          "$count",
+          "$target"
+        ]
+      },
       "max_iterations": 10000,
       "do": [
-        { "$count": { "++": "$count" } }
+        {
+          "$count": {
+            "++": "$count"
+          }
+        }
       ]
     },
-    { "return": { "+": ["$processed", "$count"] } }
+    {
+      "return": {
+        "+": [
+          "$processed",
+          "$count"
+        ]
+      }
+    }
   ]
 }

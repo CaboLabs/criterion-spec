@@ -1,20 +1,49 @@
 {
   "name": "Score Aggregation",
+  "id": "control-flow-foreach-v1",
+  "version": "1.0.0",
   "description": "Sums an array of integer scores using forEach and checks whether the total meets a passing mark",
   "input": [
-    { "var": "scores",    "type": "array", "items": "integer" },
-    { "var": "pass_mark", "type": "integer" }
+    {
+      "var": "scores",
+      "type": "array",
+      "items": "integer"
+    },
+    {
+      "var": "pass_mark",
+      "type": "integer"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
-    { "var": "total", "type": "integer", "=": 0 },
+    {
+      "var": "total",
+      "type": "integer",
+      "=": 0
+    },
     {
       "forEach": "$scores",
       "as": "s",
       "do": [
-        { "$total": { "+": ["$total", "$s"] } }
+        {
+          "$total": {
+            "+": [
+              "$total",
+              "$s"
+            ]
+          }
+        }
       ]
     },
-    { "return": { ">=": ["$total", "$pass_mark"] } }
+    {
+      "return": {
+        ">=": [
+          "$total",
+          "$pass_mark"
+        ]
+      }
+    }
   ]
 }

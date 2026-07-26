@@ -1,20 +1,46 @@
 {
   "name": "And",
+  "id": "basic-and-comparison-v1",
+  "version": "1.0.0",
   "description": "Returns LOWER_AND_POSITIVE when input1 is both less than input2 and greater than zero",
   "input": [
-    { "var": "input1", "type": "integer" },
-    { "var": "input2", "type": "integer" }
+    {
+      "var": "input1",
+      "type": "integer"
+    },
+    {
+      "var": "input2",
+      "type": "integer"
+    }
   ],
   "logic": [
     {
       "if": {
         "&&": [
-          { "<": ["$input1", "$input2"] },
-          { ">": ["$input1", 0] }
+          {
+            "<": [
+              "$input1",
+              "$input2"
+            ]
+          },
+          {
+            ">": [
+              "$input1",
+              0
+            ]
+          }
         ]
       },
-      "then": [{ "return": "LOWER_AND_POSITIVE" }],
-      "else": [{ "return": "NOT_LOWER_OR_NOT_POSITIVE" }]
+      "then": [
+        {
+          "return": "LOWER_AND_POSITIVE"
+        }
+      ],
+      "else": [
+        {
+          "return": "NOT_LOWER_OR_NOT_POSITIVE"
+        }
+      ]
     }
   ]
 }

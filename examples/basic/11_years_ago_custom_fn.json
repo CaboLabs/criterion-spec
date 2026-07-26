@@ -1,11 +1,26 @@
 {
   "name": "Years Ago",
+  "id": "basic-years-ago-custom-fn-v1",
+  "version": "1.0.0",
   "description": "Returns the result of checking whether a date is N years ago. NOTE: 'yearsAgo' is a custom function used in the criterion implementation and is not yet defined in the spec. It is a candidate for inclusion as a date utility function.",
   "input": [
-    { "var": "date",  "type": "date"    },
-    { "var": "years", "type": "integer" }
+    {
+      "var": "date",
+      "type": "date"
+    },
+    {
+      "var": "years",
+      "type": "integer"
+    }
   ],
   "logic": [
-    { "return": { "yearsAgo": ["$date", "$years"] } }
+    {
+      "return": {
+        "yearsAgo": [
+          "$date",
+          "$years"
+        ]
+      }
+    }
   ]
 }

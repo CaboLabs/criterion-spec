@@ -1,0 +1,30 @@
+{
+  "name": "Permissive Widening Showcase",
+  "id": "candidate-permissive-widening-v1",
+  "version": "1.0.0",
+  "description": "Implicit lossless conversions per the decided coercion rules: integer widened to decimal on assignment, in function arguments and comparisons, and scalars auto-converted to string inside concat. Lossy conversions stay explicit (toInt). NOTE: follows the decided Type Coercion Rules",
+  "input": [
+    { "var": "count",    "type": "integer" },
+    { "var": "rate",     "type": "decimal" },
+    { "var": "active",   "type": "boolean" },
+    { "var": "day",      "type": "date" }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "var": "count_as_decimal", "type": "decimal", "=": "$count" },
+    { "var": "scaled", "type": "decimal", "=": { "*": ["$count", "$rate"] } },
+    {
+      "if": { "<": ["$count", "$rate"] },
+      "then": [
+        { "return": { "concat": ["count ", "$count", " below rate ", "$rate"] } }
+      ],
+      "else": [
+        {
+          "return": {
+            "concat": ["scaled=", "$scaled", " active=", "$active", " on ", "$day"]
+          }
+        }
+      ]
+    }
+  ]
+}

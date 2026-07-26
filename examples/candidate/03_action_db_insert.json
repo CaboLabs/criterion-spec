@@ -1,11 +1,21 @@
 {
   "name": "Audit Rule Outcome",
+  "id": "candidate-action-db-insert-v1",
+  "version": "1.0.0",
   "description": "Writes an audit record to a database table through a named connection after evaluating an outcome. NOTE: Action Blocks are a Candidate Feature — this example follows the DB Action syntax proposed in the spec's Candidate Features section",
   "input": [
-    { "var": "rule_id", "type": "string" },
-    { "var": "passed",  "type": "boolean" }
+    {
+      "var": "rule_id",
+      "type": "string"
+    },
+    {
+      "var": "passed",
+      "type": "boolean"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
       "var": "outcome",
@@ -13,8 +23,16 @@
     },
     {
       "if": "$passed",
-      "then": [ { "$outcome": "PASS" } ],
-      "else": [ { "$outcome": "FAIL" } ]
+      "then": [
+        {
+          "$outcome": "PASS"
+        }
+      ],
+      "else": [
+        {
+          "$outcome": "FAIL"
+        }
+      ]
     },
     {
       "action": "db",
@@ -27,6 +45,8 @@
       },
       "result": "$insertedId"
     },
-    { "return": "$passed" }
+    {
+      "return": "$passed"
+    }
   ]
 }

@@ -1,12 +1,25 @@
 {
   "name": "Recent Encounter Count",
+  "id": "data-sources-db-named-connection-v1",
+  "version": "1.0.0",
   "description": "Counts a patient's encounters after a given date using a named database connection, then checks whether the count meets a minimum",
   "input": [
-    { "var": "patient_id", "type": "string"  },
-    { "var": "since_date", "type": "date"    },
-    { "var": "min_count",  "type": "integer" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "since_date",
+      "type": "date"
+    },
+    {
+      "var": "min_count",
+      "type": "integer"
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
       "source": "encounter_summary",
@@ -15,7 +28,10 @@
         "type": "db",
         "connection": "clinical_db",
         "query": "SELECT COUNT(*) AS total FROM encounters WHERE patient_id = $1 AND visit_date >= $2",
-        "params": ["$patient_id", "$since_date"]
+        "params": [
+          "$patient_id",
+          "$since_date"
+        ]
       }
     },
     {
@@ -23,11 +39,20 @@
       "type": "integer",
       "=": {
         "source": "@encounter_summary",
-        "extract": { "jsonpath": ["$.total"] },
+        "extract": {
+          "jsonpath": "$.total"
+        },
         "aggregate": "first",
         "transform": "toInt"
       }
     },
-    { "return": { ">=": ["$count", "$min_count"] } }
+    {
+      "return": {
+        ">=": [
+          "$count",
+          "$min_count"
+        ]
+      }
+    }
   ]
 }

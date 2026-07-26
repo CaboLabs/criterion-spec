@@ -1,10 +1,22 @@
 {
   "name": "Age Eligibility With Missing Data",
-  "description": "Demonstrates null handling: an extraction 'default' value when the jsonpath yields no match, and the isNull function guarding an optional field. NOTE: Null / Missing Value Handling is a Candidate Feature — this example follows the syntax proposed in the spec's Candidate Features section",
+  "id": "candidate-isnull-extraction-default-v1",
+  "version": "1.0.0",
+  "description": "Demonstrates null handling: an extraction 'default' value when the jsonpath yields no match, an optional (nullable) input, and the isNull function guarding possibly-null values. NOTE: Null / Missing Value Handling is a Candidate Feature",
   "input": [
-    { "var": "patient_id", "type": "string" }
+    {
+      "var": "patient_id",
+      "type": "string"
+    },
+    {
+      "var": "consent_override",
+      "type": "string",
+      "optional": true
+    }
   ],
-  "output": { "type": "boolean" },
+  "output": {
+    "type": "boolean"
+  },
   "logic": [
     {
       "source": "patient",
@@ -20,7 +32,9 @@
       "type": "integer",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.age"] },
+        "extract": {
+          "jsonpath": "$.age"
+        },
         "aggregate": "first",
         "transform": "toInt",
         "default": 0
@@ -31,18 +45,50 @@
       "type": "string",
       "=": {
         "source": "@patient",
-        "extract": { "jsonpath": ["$.consent.status"] },
+        "extract": {
+          "jsonpath": "$.consent.status"
+        },
         "aggregate": "first",
         "transform": "noop"
       }
     },
     {
-      "if": { "isNull": "$consent" },
+      "if": {
+        "!": {
+          "isNull": "$consent_override"
+        }
+      },
       "then": [
-        { "return": false }
+        {
+          "return": {
+            ">=": [
+              "$age",
+              18
+            ]
+          }
+        }
       ],
       "else": [
-        { "return": { ">=": ["$age", 18] } }
+        {
+          "if": {
+            "isNull": "$consent"
+          },
+          "then": [
+            {
+              "return": false
+            }
+          ],
+          "else": [
+            {
+              "return": {
+                ">=": [
+                  "$age",
+                  18
+                ]
+              }
+            }
+          ]
+        }
       ]
     }
   ]
