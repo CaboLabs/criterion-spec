@@ -2,7 +2,7 @@
 
 This document extends Criterion's scope beyond rule evaluation to general-purpose declarative processing: ETL, data processing, data mapping/transformation, and integration work. It records the target use cases, the requirements they impose, a gap analysis against the current specification (`README.md`) and the Java prototype (`../criterion`), and a phased plan for the required spec updates.
 
-The specification itself remains in `README.md`. New constructs proposed here are added to the README's Candidate Features section as they are drafted, and promoted to core once finalised.
+The specification itself remains in `README.md`. All constructs proposed here have been drafted, decided, and promoted into the core spec body (2026-07-26).
 
 ---
 
@@ -25,7 +25,7 @@ The specification itself remains in `README.md`. New constructs proposed here ar
 
 ## 3. Requirements
 
-Status values: **specified** (in README core), **candidate** (in README Candidate Features), **missing** (not in spec). Priority: **MVP** or **later**.
+Status values: **specified** (in README core), **candidate** (drafted, pending promotion), **missing** (not in spec). Priority: **MVP** or **later**.
 
 ### 3.1 Language Core
 
@@ -33,53 +33,53 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 |---|---|---|---|
 | R1 | Typed variables, inputs with defaults, output contract | MVP | specified |
 | R2 | Expressions: arithmetic, comparison, logic, string functions | MVP | specified |
-| R3 | Control flow: if/else, forEach, while, return, switch/case (added 2026-07-26; nested if = canonical chain pattern, no elseif) | MVP | specified / switch candidate (drafted) |
-| R4 | Loop control: `break`, `continue`; `while` max-iteration guard | MVP | candidate (drafted 2026-07-26) |
-| R5 | Object/array **construction** — build a new object or array from expressions (essential for mapping) | MVP | candidate (drafted 2026-07-26) |
-| R6 | Collection functions: `append`, `size`, `get`/`set` by path or index, `merge`, `keys`, `has`, `indexOf`, `slice`, `sort`, `distinct`, `join`, `in` (membership) | MVP | candidate (drafted 2026-07-26) |
-| R7 | String `split` (string → array) | MVP | candidate (drafted 2026-07-26) |
-| R8 | Regex functions: `matches`, `regexExtract`, `regexReplace` | MVP | candidate (drafted 2026-07-26) |
-| R9 | Date/time functions: `now`, `today`, `parseDate`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` (already in prototype) | MVP | candidate (drafted 2026-07-26) |
-| R10 | Type conversion as first-class functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`) — today they exist only as Data Source Literal `transform`s | MVP | candidate (drafted 2026-07-26) |
-| R11 | Null handling: `isNull`, extraction `default`, defined null semantics | MVP | candidate |
+| R3 | Control flow: if/else, forEach, while, return, switch/case (added 2026-07-26; nested if = canonical chain pattern, no elseif) | MVP | specified (switch promoted to core 2026-07-26) |
+| R4 | Loop control: `break`, `continue`; `while` max-iteration guard | MVP | specified (promoted to core 2026-07-26) |
+| R5 | Object/array **construction** — build a new object or array from expressions (essential for mapping) | MVP | specified (promoted to core 2026-07-26) |
+| R6 | Collection functions: `append`, `size`, `get`/`set` by path or index, `merge`, `keys`, `has`, `indexOf`, `slice`, `sort`, `distinct`, `join`, `in` (membership) | MVP | specified (promoted to core 2026-07-26) |
+| R7 | String `split` (string → array) | MVP | specified (promoted to core 2026-07-26) |
+| R8 | Regex functions: `matches`, `regexExtract`, `regexReplace` | MVP | specified (promoted to core 2026-07-26) |
+| R9 | Date/time functions: `now`, `today`, `parseDate`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` (already in prototype) | MVP | specified (promoted to core 2026-07-26) |
+| R10 | Type conversion as first-class functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`) — today they exist only as Data Source Literal `transform`s | MVP | specified (promoted to core 2026-07-26) |
+| R11 | Null handling: `isNull`, extraction `default`, defined null semantics | MVP | specified (promoted to core 2026-07-26) |
 | R12 | Error handling: engine-internal only (USER DECISION 2026-07-26) — no try/catch, no user-facing error values; propagation + structured error object + defined code table. Prototype's `isError`/`TError` stay implementation-internal. | MVP | decided |
 
 ### 3.2 Composition (procedures)
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R13 | `call` construct: invoke another rule by id, pass named args matching its `input` contract, receive its `output`-typed result; usable as an expression (assignable Argument) | MVP | candidate (drafted 2026-07-26) |
-| R14 | Local `procedures` array: private helper rules embedded in the same document, callable by name from that document only | MVP | candidate (drafted 2026-07-26) |
-| R15 | Compile-time validation of calls: args match callee `input` types, result matches callee `output`; recursion policy defined (cycles disallowed in v1) | MVP | candidate (drafted 2026-07-26) |
-| R16 | Rule registry/resolution: how ids map to documents (engine configuration concern; spec defines only the id semantics) | MVP | candidate (drafted — resolution order: local `procedures`, then registry) |
+| R13 | `call` construct: invoke another rule by id, pass named args matching its `input` contract, receive its `output`-typed result; usable as an expression (assignable Argument) | MVP | specified (promoted to core 2026-07-26) |
+| R14 | Local `procedures` array: private helper rules embedded in the same document, callable by name from that document only | MVP | specified (promoted to core 2026-07-26) |
+| R15 | Compile-time validation of calls: args match callee `input` types, result matches callee `output`; recursion policy defined (cycles disallowed in v1) | MVP | specified (promoted to core 2026-07-26) |
+| R16 | Rule registry/resolution: how ids map to documents (engine configuration concern; spec defines only the id semantics) | MVP | specified (promoted; resolution order: local `procedures`, then registry) |
 
 ### 3.3 Data Acquisition (inbound, pull)
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
 | R17 | HTTP source: methods, auth (basic/bearer/api_key), headers, params, body, in-URL variables | MVP | specified |
-| R18 | DB source: named + inline connections, parameterised queries | MVP | candidate — promote |
-| R19 | File source: local path/glob, FTP/SFTP; formats json, csv, xlsx | MVP | candidate — promote |
-| R20 | S3 (object storage) as `remote` protocol of `file`: bucket, region, key or prefix + filter, credentials | MVP | candidate (drafted 2026-07-26) |
-| R21 | XML sources with `xpath` extraction (XPathExtractor already in prototype) | MVP | candidate (drafted 2026-07-26) |
+| R18 | DB source: named + inline connections, parameterised queries | MVP | specified (promoted to core 2026-07-26) |
+| R19 | File source: local path/glob, FTP/SFTP; formats json, csv, xlsx | MVP | specified (promoted to core 2026-07-26) |
+| R20 | S3 (object storage) as `remote` protocol of `file`: bucket, region, key or prefix + filter, credentials | MVP | specified (promoted to core 2026-07-26) |
+| R21 | XML sources with `xpath` extraction (XPathExtractor already in prototype) | MVP | specified (promoted to core 2026-07-26) |
 | R22 | Pagination / large-source streaming semantics | later | missing |
 
 ### 3.4 Data Emission (outbound, push)
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R23 | HTTP action: POST/PUT/PATCH/DELETE, same auth/header model as source | MVP | candidate — promote |
-| R24 | DB action: insert/update/delete, parameterised, named or inline connection | MVP | candidate — promote |
-| R25 | File action: write/append local, FTP/SFTP/S3; formats json, csv | MVP | candidate (drafted 2026-07-26) |
-| R26 | Action result binding (status/response into a variable) | MVP | candidate (drafted 2026-07-26 — per-action result shapes defined) |
+| R23 | HTTP action: POST/PUT/PATCH/DELETE, same auth/header model as source | MVP | specified (promoted to core 2026-07-26) |
+| R24 | DB action: insert/update/delete, parameterised, named or inline connection | MVP | specified (promoted to core 2026-07-26) |
+| R25 | File action: write/append local, FTP/SFTP/S3; formats json, csv | MVP | specified (promoted to core 2026-07-26) |
+| R26 | Action result binding (status/response into a variable) | MVP | specified (promoted; per-action result shapes defined) |
 | R27 | TCP/UDP send | later | missing |
 
 ### 3.5 Live Intake (triggers)
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R28 | Top-level `trigger` section: `http_listener` (path, method, port), `tcp_listener`, `udp_listener` (port, framing, format); received message bound to a declared input | MVP | candidate (drafted 2026-07-26) |
-| R29 | Trigger response contract for `http_listener`: rule return value becomes HTTP response | MVP | candidate (drafted 2026-07-26) |
+| R28 | Top-level `trigger` section: `http_listener` (path, method, port), `tcp_listener`, `udp_listener` (port, framing, format); received message bound to a declared input | MVP | specified (promoted to core 2026-07-26) |
+| R29 | Trigger response contract for `http_listener`: rule return value becomes HTTP response | MVP | specified (promoted to core 2026-07-26) |
 | R30 | Scheduled trigger (cron) | later | missing |
 | R31 | Broker consumers (Kafka/AMQP/MQTT) as trigger libraries (same library mechanism as access types) | later | missing |
 
@@ -87,8 +87,8 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R32 | Secrets: reference engine-managed secrets in access configs (e.g. `{"secret": "name"}`) instead of passing credentials as rule inputs | MVP | candidate (drafted 2026-07-26) |
-| R33 | Per-access `timeout` and `retry` policy (count, backoff) | MVP | candidate (drafted 2026-07-26) |
+| R32 | Secrets: reference engine-managed secrets in access configs (e.g. `{"secret": "name"}`) instead of passing credentials as rule inputs | MVP | specified (promoted to core 2026-07-26) |
+| R33 | Per-access `timeout` and `retry` policy (count, backoff) | MVP | specified (promoted to core 2026-07-26) |
 | R34 | Structured error objects for all failure classes (exists for missing input and data source; extend to actions, calls, triggers) | MVP | partial |
 | R35 | Idempotency / transactional semantics for actions | later | missing |
 | R36 | Observability hooks (execution listener exists in prototype) | later | missing |
@@ -97,20 +97,20 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 
 | # | Requirement | Priority | Status |
 |---|---|---|---|
-| R37 | Access Type Libraries: parameterized access definitions in Criterion syntax expanding to native configs; plain names, compile-time param checking (USER DECISION 2026-07-26 — replaces the SDK `fetch`/`send` extension concept) | MVP (spec text) | candidate (drafted) |
-| R38 | Libraries & export bundling: reusable procedures and access definitions grouped in libraries, selectable in editors; exporting a rule bundles all referenced library definitions — self-contained package, no engine plugin install | MVP (concept), format later | candidate (concept drafted) |
+| R37 | Access Type Libraries: parameterized access definitions in Criterion syntax expanding to native configs; plain names, compile-time param checking (USER DECISION 2026-07-26 — replaces the SDK `fetch`/`send` extension concept) | MVP (spec text) | specified (promoted to core 2026-07-26) |
+| R38 | Libraries & export bundling: reusable procedures and access definitions grouped in libraries, selectable in editors; exporting a rule bundles all referenced library definitions — self-contained package, no engine plugin install | MVP (concept), format later | candidate (concept drafted; package format pending) |
 
 ## 4. Gap Analysis Summary
 
 | Area | Spec (README) | Prototype (../criterion) | Action |
 |---|---|---|---|
-| Core expressions/control flow | complete | complete (if/forEach/while, all functions) | promote forEach/while/actions out of Candidate |
+| Core expressions/control flow | complete (incl. switch) | complete (if/forEach/while, all functions; switch pending) | implement switch |
 | Aggregates/transforms | complete list | all implemented + `String2Date` | add `toDate` transform to spec |
-| Null/error values | candidate only | `TNull`, `TError`, `isNull`, `isError` done | spec must catch up with prototype |
+| Null/error values | specified (native null, optional flag; errors engine-internal) | `TNull`, `TError`, `isNull`, `isError` done | align prototype with optional-flag + error-code table |
 | XML/XPath | absent | `XPathExtractor`, `HtmlDoc` exist | add `xpath` extraction; consider `html` source type |
 | HTTP source | complete | old-format `HttpResolver` only | prototype migration |
-| DB/File source | candidate | absent | promote spec; implement |
-| Actions (outbound) | candidate, partial | absent | finalise spec incl. file/S3 action; implement |
+| DB/File source | specified | absent | implement |
+| Actions (outbound) | specified (http/db/file incl. S3) | absent | implement |
 | Procedures/`call` | absent | absent | new spec section (decision 2) |
 | Triggers/listeners | absent | absent | new spec section (decision 1) |
 | Object/array construction & collection functions | absent | absent | new spec section — hard blocker for mapping use case |
@@ -121,13 +121,15 @@ Status values: **specified** (in README core), **candidate** (in README Candidat
 
 ### Phase 1 — Close open decisions, promote candidates (spec only)
 
+> **Status: done 2026-07-26.** All open decisions closed; all Decided candidate sections promoted into the core spec body (README restructured into chapters).
+
 1. Promote to core: Rule Metadata, Output Declaration, Iteration Blocks (forEach/while), FILE and DB access types, `aggregate`/`transform` enumerations, Variable Scope Rules, Variable Naming Rules.
 2. Decide open items: else-if (recommend Option B — nested, no new syntax), jsonpath multi-path (recommend keep array/fallback), type coercion (recommend strict), error handling (recommend try/catch — integration needs local recovery, prototype already has `TError`).
 3. Promote Null handling with `isNull` + extraction `default`; add `isError`.
 
 ### Phase 2 — New constructs (spec text, added as Candidate Features first)
 
-> **Status: drafted 2026-07-26.** All twelve constructs below now have full candidate spec text in `README.md` and at least one example each (`examples/candidate/05–18`, `examples/real_world/17–19`). Regex flavor decided: ECMAScript syntax. Remaining: review, promote to core.
+> **Status: drafted 2026-07-26.** All twelve constructs below now have full spec text in `README.md` and at least one example each (`examples/features/05–18`, `examples/real_world/17–19`). Regex flavor decided: ECMAScript syntax. Promoted to core 2026-07-26.
 
 Each item lists the intended shape; final syntax settled during drafting.
 

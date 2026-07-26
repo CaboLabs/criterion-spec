@@ -1,8 +1,8 @@
 {
   "name": "Patient Summary Mapping",
-  "id": "candidate-object-array-construction-v1",
+  "id": "features-object-array-construction-v1",
   "version": "1.0.0",
-  "description": "Builds a new object with the explicit object constructor, including a nested array constructor and computed fields — the core of the data mapping use case. NOTE: Object and Array Construction is a Candidate Feature",
+  "description": "Builds a new object with the explicit object constructor, including a nested array constructor and computed fields — the core of the data mapping use case",
   "input": [
     {
       "var": "patient_id",

@@ -1,8 +1,8 @@
 {
   "name": "Phone Normalizer",
-  "id": "candidate-regex-functions-v1",
+  "id": "features-regex-functions-v1",
   "version": "1.0.0",
-  "description": "Exercises the regex functions: matches for validation, regexExtract with a capture group, and regexReplace for cleanup. NOTE: Regular Expression Functions are a Candidate Feature",
+  "description": "Exercises the regex functions: matches for validation, regexExtract with a capture group, and regexReplace for cleanup",
   "input": [
     {
       "var": "phone",

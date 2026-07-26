@@ -2,7 +2,7 @@
   "name": "Years Ago",
   "id": "basic-years-ago-custom-fn-v1",
   "version": "1.0.0",
-  "description": "Returns the result of checking whether a date is N years ago. NOTE: 'yearsAgo' is a custom function used in the criterion implementation and is not yet defined in the spec. It is a candidate for inclusion as a date utility function.",
+  "description": "Returns true if the date is at least N years before today, using the yearsAgo date function — the idiomatic age check",
   "input": [
     {
       "var": "date",

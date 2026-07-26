@@ -1,19 +1,33 @@
 # Criterion Rule Specification
 
-Criterion is a Generic Rule Engine. This is the public specification of the rule format.
+Criterion is a declarative processing language and engine expressed in JSON. Originally a rule format, it covers general-purpose data work: rules, ETL, data processing, data mapping/transformation, and integration. This is the public specification of the format.
 
 ## Introduction
 
-The Criterion Rule Format is expressed in JSON. A rule has two top-level sections: `input` and `logic`.
+A Criterion document describes a **rule** — a typed, callable unit of logic. The two central top-level sections are `input` and `logic`:
 
 - **`input`** — the runtime contract. Declares the values the caller must supply when evaluating the rule. A missing required input is an error before execution begins.
 - **`logic`** — a sequence of Blocks that defines what the rule does.
 
-A rule may also declare internal variables inside `logic` blocks and fetch data from external sources via Data Source Blocks. These three mechanisms — input contract, internal variables, and data sources — are distinct and serve different purposes.
+The complete set of top-level sections:
+
+| Section | Purpose |
+|---|---|
+| `name`, `id`, `version`, `description` | Identification. See [Rule Metadata](#rule-metadata). |
+| `input` | Caller-supplied values. See [Input Declarations](#input-declarations). |
+| `output` | Declared return type. See [Output Declaration](#output-declaration). |
+| `logic` | The executable Block List. See [Logic Blocks](#logic-blocks). |
+| `procedures` | Private helper rules callable from this document. See [Procedures and Rule Composition](#procedures-and-rule-composition). |
+| `access_types` | Private access type definitions. See [Access Type Libraries](#access-type-libraries). |
+| `trigger` | Engine-hosted listener that invokes the rule per received message. See [Triggers](#triggers--live-message-intake). |
+
+A rule may also declare internal variables inside `logic` blocks and fetch data from external sources via Data Source Blocks. Input contract, internal variables, and data sources are distinct mechanisms and serve different purposes.
 
 ```json
 {
   "name": "Sample Rule",
+  "id": "sample-rule-v1",
+  "version": "1.0.0",
   "input": [
     {
       "var": "input1",
@@ -30,6 +44,29 @@ A rule may also declare internal variables inside `logic` blocks and fetch data 
 }
 ```
 
+---
+
+## Rule Metadata
+
+The top-level `id`, `description`, and `version` fields identify a rule for tooling, registries, and versioning.
+
+`name`, `id`, and `version` are required; `description` is optional. `id` and `version` are required because they are the handles for rule management: registries, deployment, auditing, and `call` resolution all identify a rule by `id` and select or pin it by `version` (see [Procedures and Rule Composition](#procedures-and-rule-composition)). Local procedures inside a document's `procedures` array are exempt — they are identified by `name` only and are not managed as standalone documents.
+
+```json
+{
+  "id": "eligibility-check-us-v1",
+  "name": "US Eligibility Check",
+  "description": "Returns true if the person is 18 or older and located in the US",
+  "version": "1.0.0",
+  "input": [
+    { "var": "age", "type": "integer" },
+    { "var": "country", "type": "string" }
+  ],
+  "logic": [...]
+}
+```
+
+---
 
 ## Input Declarations
 
@@ -102,6 +139,28 @@ Example showing both in one rule. `score` and `threshold` are caller-supplied. `
 }
 ```
 
+---
+
+## Output Declaration
+
+The top-level `output` field declares the rule's return type, giving consumers and implementors a type contract for what the rule returns.
+
+`output` is optional. Two constraints apply when other features are used: a rule invoked via `call` must declare `output` (its return type must be known at compile time — see [Procedures and Rule Composition](#procedures-and-rule-composition)), and local procedures must declare it for the same reason. When `output` is present, every `return` value must match it (see [Type System](#type-system)).
+
+```json
+{
+  "name": "Is Eligible",
+  "input": [
+    { "var": "age", "type": "integer" }
+  ],
+  "output": { "type": "boolean" },
+  "logic": [
+    { "return": { ">=": ["$age", 18] } }
+  ]
+}
+```
+
+---
 
 ## Basic
 
@@ -250,7 +309,7 @@ This example extracts the value form the `patient` Data Source, and assigns it t
 }
 ```
 
-
+---
 
 ## Logic Blocks
 
@@ -344,13 +403,172 @@ This is a flow-control block that checks a boolean condition. When the condition
 }
 ```
 
+---
+
+### Else-If / Chained Conditions
+
+There is no `elseif` syntax. Nested `if` inside `else` is the canonical pattern for chained boolean conditions — no new syntax, no second way to write the same logic. For dispatching on the value of a single expression, use the [Switch-Case Block](#switch-case-block) instead.
+
+```json
+{
+  "if": { "<": ["$score", 50] },
+  "then": [{ "return": "fail" }],
+  "else": [
+    {
+      "if": { "<": ["$score", 70] },
+      "then": [{ "return": "pass" }],
+      "else": [{ "return": "distinction" }]
+    }
+  ]
+}
+```
+
+---
+
+### Switch-Case Block
+
+Dispatches on the value of one expression. The `switch` value is evaluated once, then each entry in `cases` is tested in order; the first matching case's `do` Block List executes and the block ends — there is no fall-through. If no case matches, the optional `default` Block List executes.
+
+Two match forms per case:
+
+- `"==": <value>` — matches when the switch value equals the given Argument.
+- `"in": [<value>, ...]` — matches when the switch value equals any element of the given array.
+
+All case values must be type-compatible with the `switch` expression — checked at rule compilation time. `switch` accepts any Argument (variable reference, function result, Data Source Literal, `call`).
+
+```json
+{
+  "switch": "$triage_color",
+  "cases": [
+    { "==": "red",              "do": [ { "return": "IMMEDIATE" } ] },
+    { "==": "orange",           "do": [ { "return": "VERY_URGENT" } ] },
+    { "in": ["yellow", "green"], "do": [ { "return": "STANDARD" } ] }
+  ],
+  "default": [ { "return": "UNCLASSIFIED" } ]
+}
+```
+
+Chained *boolean* conditions (each branch testing a different expression) are not switch material — use nested `if`/`else` for those.
+
+---
+
+### Iteration Blocks
+
+#### forEach
+
+Iterates over each element of an array variable, binding the current element to a named variable for use inside the `do` block.
+
+The variable named in `as` is implicitly typed: its type is taken from the `items` declaration of the array variable referenced in `forEach`. Operations inside `do` that are incompatible with that type must produce a type mismatch error at rule compilation time, not at runtime.
+
+For example, if `$items` is declared as `array` of `date`, the rule below must fail to compile because `+` does not accept `date` operands:
+
+```json
+{ "var": "items", "type": "array", "items": "date" }
+```
+
+```json
+{
+  "forEach": "$items",
+  "as": "item",
+  "do": [
+    { "$total": { "+": ["$total", "$item"] } }
+  ]
+}
+```
+
+`+ ERROR: type mismatch — '+' expects numeric operands, 'item' is 'date'`
+
+A valid usage where `$items` is declared as `array` of `integer`:
+
+```json
+{ "var": "items", "type": "array", "items": "integer" }
+{ "var": "total", "type": "integer", "=": 0 }
+```
+
+```json
+{
+  "forEach": "$items",
+  "as": "item",
+  "do": [
+    { "$total": { "+": ["$total", "$item"] } }
+  ]
+}
+```
+
+#### while
+
+Repeats the `do` block while the condition is `true`. The condition must resolve to `boolean` — passing any other type is a compile-time error.
+
+```json
+{
+  "while": { "<": ["$count", 10] },
+  "do": [
+    { "$count": { "++": "$count" } }
+  ]
+}
+```
+
+---
+
+### Loop Control
+
+**`break`** — exits the nearest enclosing `forEach` or `while` immediately. **`continue`** — skips to the next iteration of the nearest enclosing loop. Both are blocks with a literal `true` value; using either outside a loop `do` block is a compile-time error.
+
+```json
+{
+  "forEach": "$records",
+  "as": "rec",
+  "do": [
+    { "if": { "isNull": "$rec" },        "then": [ { "continue": true } ] },
+    { "if": { ">": ["$processed", 100] }, "then": [ { "break": true } ] },
+    { "$processed": { "++": "$processed" } }
+  ]
+}
+```
+
+**`max_iterations`** — optional `while` field bounding the number of iterations. Exceeding it is a runtime error (`MAX_ITERATIONS_EXCEEDED`). Engines may additionally enforce an implementation-defined global cap to guarantee termination of hostile or buggy rules.
+
+```json
+{
+  "while": { "<": ["$count", "$target"] },
+  "max_iterations": 10000,
+  "do": [ { "$count": { "++": "$count" } } ]
+}
+```
+
+---
+
+### Variable Scope Rules
+
+Variables declared inside `then`, `else`, or `do` blocks are local to that block. Variables declared in the top-level `logic` block are accessible from all nested blocks.
+
+```json
+{
+  "if": "$isAdmin",
+  "then": [
+    { "var": "level", "type": "integer", "=": 10 }
+  ],
+  "else": [
+    { "var": "level", "type": "integer", "=": 1 }
+  ]
+}
+```
+
+`level` in `then` and `level` in `else` are separate variables in separate scopes.
+
+---
+
+## Data Sources
+
+Data Sources bring external data into a rule. A Data Source Block fetches and names the data; Data Source Literals extract typed values from it.
+
 ### Data Source Block
 
 A Data Source Block is an **inbound, read-only** construct. It retrieves data from an external resource, caches it under a named identifier, and makes it available for extraction via Data Source Literals. The data is fetched once and reused for all literals that reference it within the same rule execution.
 
 The external access is configured via the `access` field, which specifies the transport type (`http`, `db`, `file`, etc.) and the parameters needed to fetch the data. See [External Access Types](#external-access-types) for details.
 
-A Data Source Block is strictly read-only. It must not modify any external state. Outbound operations (sending data, triggering hooks, writing to a database) are handled by Action Blocks, which are a separate construct that uses the same underlying access types in write mode. See [Action Blocks](#action-blocks) in the Candidate Features section.
+A Data Source Block is strictly read-only. It must not modify any external state. Outbound operations (sending data, triggering hooks, writing to a database) are handled by Action Blocks, which are a separate construct that uses the same underlying access types in write mode. See [Action Blocks](#action-blocks).
 
 In this example, we retrieve a JSON document via an HTTP GET request and name it "patient". Check the [Data Source Literal Assignment](#data-source-literal-assignment) section to see how to extract values from it. Multiple Data Source Literals can reference the same source — for instance, one to extract the patient's gender and another for their date of birth — without triggering additional requests.
 
@@ -366,213 +584,380 @@ In this example, we retrieve a JSON document via an HTTP GET request and name it
 }
 ```
 
-### External Access Types
+---
 
-Access types define the transport mechanism used by both Data Source Blocks (read) and Action Blocks (write). They are not tied to either concept — the same `http` access type that performs a GET for a Data Source can perform a POST in an Action Block.
+### jsonpath — Single Path
 
-Defined access types:
+`jsonpath` (and `xpath`) take a **single path string**, not an array. A path identifies one expected piece of data with one meaning; "fallback" across paths makes no semantic sense — if the rule needs the patient's date of birth, that lives at one path, and no other path is a substitute for it. Sources with genuinely divergent layouts are different sources and should be handled with explicit logic (extract, `isNull` check, extract again) or separate rules, where the difference is visible instead of hidden in an extraction list.
 
-| Type | Description |
+```json
+{
+  "$sex": {
+    "source": "@patient",
+    "extract": {
+      "jsonpath": "$.gender"
+    },
+    "aggregate": "first",
+    "transform": "noop"
+  }
+}
+```
+
+An array value for `jsonpath` or `xpath` is a compile-time error.
+
+---
+
+### XML Sources and XPath Extraction
+
+Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. The `extract` object takes a single `xpath` expression string — same single-path rule as `jsonpath`. `aggregate` and `transform` apply unchanged.
+
+```json
+{
+  "source": "cda_doc",
+  "type": "XML",
+  "access": {
+    "type": "http",
+    "url": "https://ehr.example.com/documents/$doc_id",
+    "method": "GET",
+    "headers": { "Accept": "application/xml" }
+  }
+}
+```
+
+```json
+{
+  "var": "gender",
+  "type": "string",
+  "=": {
+    "source": "@cda_doc",
+    "extract": {
+      "xpath": "//patient/administrativeGenderCode/@code"
+    },
+    "aggregate": "first",
+    "transform": "toLower"
+  }
+}
+```
+
+Using `jsonpath` against an XML source (or `xpath` against a JSON source) is a compile-time error. The reference implementation also parses HTML documents into a DOM queryable with `xpath`; an `HTML` source type is planned (see [Future Features](#future-features)).
+
+---
+
+### Data Source Literal — `aggregate` and `transform` Values
+
+The tables below are the complete v1 enumerations of native `aggregate` and `transform` values.
+
+**`aggregate`** — controls how to reduce multiple extraction results. An aggregate is a **many-to-one function**: it takes the array of extraction matches and returns a single value (except `all`, which returns the array itself). Each native aggregate is defined over certain input types (e.g. `sum`, `min`, `max`, `avg` require numeric matches):
+
+| Value | Meaning |
 |---|---|
-| `http` | HTTP/HTTPS request. Method determines direction: `GET` for data sources, `POST`/`PUT`/`DELETE` for actions. |
-| `db` | Database access. Query type determines direction: `SELECT` for data sources, `INSERT`/`UPDATE`/`DELETE` for actions. |
-| `file` | File system access. Read for data sources, write for actions. |
+| `first` | Use the first match |
+| `last` | Use the last match |
+| `all` | Return all matches as an `array` |
+| `count` | Return the number of matches as `integer` |
+| `sum` | Sum all numeric matches |
+| `min` | Minimum of numeric matches |
+| `max` | Maximum of numeric matches |
+| `avg` | Arithmetic mean of numeric matches, as `decimal` |
 
-#### HTTP Access Type
+**Custom aggregates via procedures.** The native list is extensible without leaving the formalism: `aggregate` also accepts a `call` to a procedure or rule defined in this spec, as long as the callee's contract is many-to-one — exactly one `input` of type `array` and a scalar `output`. The extraction matches are passed as the array argument.
 
-The `http` access type supports authentication, custom headers, query parameters, in-URL variable substitution, and request bodies.
+```json
+{
+  "var": "spread",
+  "type": "decimal",
+  "=": {
+    "source": "@readings",
+    "extract": { "jsonpath": "$.readings[*].value" },
+    "aggregate": { "call": "range_spread" },
+    "transform": "noop"
+  }
+}
+```
+
+Where `range_spread` is a procedure with `input: [ { "var": "values", "type": "array", "items": "decimal" } ]` and `output: { "type": "decimal" }`. The compile-time contract check is the same as any `call`.
+
+**`transform`** — post-extraction value conversion:
+
+| Value | Meaning |
+|---|---|
+| `noop` | No transformation, use value as-is |
+| `toString` | Convert to `string` |
+| `toInt` | Parse as `integer` |
+| `toDecimal` | Parse as `decimal` |
+| `toBoolean` | Parse as `boolean` |
+| `trim` | Remove leading/trailing whitespace |
+| `toLower` | Convert to lowercase |
+| `toUpper` | Convert to uppercase |
+| `toDate` | Parse as `date` (ISO 8601 `yyyy-MM-dd`) |
+| `toDatetime` | Parse as `datetime` (ISO 8601 with timezone) |
+
+Example using non-default options:
+
+```json
+{
+  "$totalScore": {
+    "source": "@results",
+    "extract": { "jsonpath": "$.scores[*]" },
+    "aggregate": "sum",
+    "transform": "noop"
+  }
+}
+```
+
+---
+
+## Action Blocks
+
+Action Blocks are the **outbound, write** counterpart to Data Source Blocks. They use the same [External Access Types](#external-access-types) (`http`, `db`, `file`) but in write mode: sending notifications, invoking webhooks, creating or modifying remote resources, writing audit records, etc.
+
+The key distinction from Data Source Blocks:
+- **Data Source Block** — reads external data into the rule (inbound). Must not modify state.
+- **Action Block** — pushes data out from the rule (outbound). Does not return extractable data, only an optional status result.
+
+v1 includes all three action types — HTTP, DB, and FILE (local/FTP/SFTP/S3); the ETL and integration use cases require outbound writes to all three transports.
+
+### HTTP Action
+
+HTTP Actions use methods that modify state (`POST`, `PUT`, `PATCH`, `DELETE`). Use cases include: invoking a webhook, sending a notification, creating or updating a remote resource, triggering an integration.
+
+HTTP Actions accept the same `auth`, `headers`, `params`, in-URL variable substitution, `timeout`, and `retry` fields as the [HTTP Access Type](#http-access-type) — the transport configuration is shared; only the direction differs.
+
+```json
+{
+  "action": "http",
+  "method": "POST",
+  "url": "https://api.example.com/notifications",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "$authToken"
+  },
+  "body": "$payload",
+  "result": "$httpResponse"
+}
+```
+
+```json
+{
+  "action": "http",
+  "method": "DELETE",
+  "url": "https://api.example.com/sessions/$sessionId",
+  "result": "$httpResponse"
+}
+```
+
+### DB Action
+
+```json
+{
+  "action": "db",
+  "operation": "insert",
+  "connection": "main",
+  "table": "audit_log",
+  "values": {
+    "rule_id": "$ruleId",
+    "outcome": "$result"
+  },
+  "result": "$insertedId"
+}
+```
+
+### FILE Action
+
+FILE Actions write data to the local file system or to a remote server (`ftp`, `sftp`, `s3` — the same `remote` object used by the FILE access type). Supported output formats: `json`, `csv`.
 
 | Field | Required | Description |
 |---|---|---|
-| `url` | yes | Target URL. May contain `$variable` references resolved at execution time. |
-| `method` | yes | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
-| `auth` | no | Authentication configuration. See [HTTP Authentication](#http-authentication) below. |
-| `headers` | no | Map of header names to values. Values may be literal strings or `$variable` references. |
-| `params` | no | Map of URL query parameter names to values. Values may be literal strings or `$variable` references. Appended as `?key=value&...` to the URL. |
-| `body` | no | Request body. Valid for `POST`, `PUT`, `PATCH`. May be a literal object or a `$variable` reference. |
-
-##### In-URL Variable Substitution
-
-`$variable` references embedded in the `url` string are resolved to their current rule variable values before the request is sent. This enables dynamic endpoint paths without string concatenation.
+| `action` | yes | `"file"`. |
+| `mode` | yes | `write` (create or replace) or `append` (add to existing content). `append` is not supported for `s3` — using it is a compile-time error. |
+| `path` | yes (local) | Target file path. Accepts in-path `$variable` substitution. Mutually exclusive with `remote`. |
+| `remote` | yes (remote) | Remote connection object — same fields as the FILE access type, including the `s3` protocol. Mutually exclusive with `path`. |
+| `format` | no | `json` or `csv`. Inferred from file extension if omitted. |
+| `content` | yes | The value to write: any Argument. Objects and arrays are serialized according to `format`; strings are written as-is. |
+| `csv_options` | no | Same as the FILE access type: `delimiter`, `has_header`. When writing an array of objects with `has_header: true`, the object keys become the header row. |
+| `result` | no | Result binding. See [Action Result Binding](#action-result-binding). |
 
 ```json
 {
-  "source": "patient",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://my-fhir-server/Patient/$patient_id",
-    "method": "GET"
-  }
+  "action": "file",
+  "mode": "write",
+  "path": "/data/out/report_$run_date.json",
+  "format": "json",
+  "content": "$records",
+  "result": "$writeResult"
 }
 ```
 
-If `$patient_id` is `"12345"` at execution time, the resolved URL is `https://my-fhir-server/Patient/12345`. A `$variable` reference in the URL that does not match a declared rule variable is a compile-time error.
+### Action Result Binding
 
-##### HTTP Authentication
+Every Action Block accepts an optional `result` field naming a variable (with the `$` reference prefix) that receives the action's outcome. The variable is implicitly declared as `object` at that point and is visible in the enclosing scope. Its shape depends on the action type:
 
-The `auth` field selects an authentication strategy. Three strategies are defined:
+| Action | Result fields |
+|---|---|
+| `http` | `status` (integer), `headers` (object), `body` (object or string) |
+| `db` | `affected_rows` (integer), `generated_id` (when the driver reports one) |
+| `file` | `path` (string), `bytes_written` (integer) |
 
-**`basic`** — sends Base64-encoded `username:password` as an `Authorization: Basic ...` header:
+A failed action produces a structured error (`ACTION_FAILED`) and stops execution — see [Error Handling](#error-handling). The `result` variable is only assigned on success.
 
-```json
-"auth": {
-  "type": "basic",
-  "username": "$apiUser",
-  "password": "$apiPass"
-}
-```
+---
 
-**`bearer`** — sends a token as `Authorization: Bearer <token>`:
+## Triggers — Live Message Intake
 
-```json
-"auth": {
-  "type": "bearer",
-  "token": "$authToken"
-}
-```
+A rule may declare a top-level `trigger` section. The **engine** owns the listener lifecycle: it opens the socket or HTTP endpoint, accepts messages, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening constructs inside `logic`.
 
-**`api_key`** — injects a key/value pair into a header or query parameter:
+The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default`, since there is no caller to supply them — a triggered rule with an unbound, non-default input is a compile-time error. A document may declare at most one `trigger`. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
 
-```json
-"auth": {
-  "type": "api_key",
-  "name": "X-API-Key",
-  "value": "$apiKey",
-  "in": "header"
-}
-```
+| Field | Required | Description |
+|---|---|---|
+| `type` | yes | `http_listener`, `tcp_listener`, or `udp_listener`. |
+| `port` | yes | Port to listen on. |
+| `format` | no | How to parse the message before binding: `json` (default) or `text`. `json` binds an `object`; `text` binds a `string`. |
+| `bind` | yes | Name of the declared input that receives each message. |
+| `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
 
-```json
-"auth": {
-  "type": "api_key",
-  "name": "api_key",
-  "value": "$apiKey",
-  "in": "query"
-}
-```
-
-The `in` field accepts `"header"` or `"query"`. All credential fields (`username`, `password`, `token`, `value`) accept `$variable` references.
-
-##### HTTP Examples
-
-**GET with bearer auth, custom headers, and in-URL variable:**
+**`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`). The rule's return value is serialized as the HTTP response body with status 200; a structured error yields status 500 (400 for message parse failures).
 
 ```json
 {
-  "source": "patient",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://my-fhir-server/Patient/$patient_id",
-    "method": "GET",
-    "auth": {
-      "type": "bearer",
-      "token": "$authToken"
-    },
-    "headers": {
-      "Accept": "application/fhir+json",
-      "X-Tenant-Id": "$tenantId"
-    }
-  }
-}
-```
-
-**GET with query parameters:**
-
-```json
-{
-  "source": "encounters",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://my-fhir-server/Encounter",
-    "method": "GET",
-    "auth": {
-      "type": "bearer",
-      "token": "$authToken"
-    },
-    "params": {
-      "patient": "$patient_id",
-      "date": "$encounter_date",
-      "_count": "100"
-    }
-  }
-}
-```
-
-**POST with body and bearer auth:**
-
-```json
-{
-  "source": "analysis_result",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://api.example.com/analyze",
+  "name": "Observation Intake",
+  "trigger": {
+    "type": "http_listener",
+    "port": 8080,
+    "path": "/intake/observation",
     "method": "POST",
-    "auth": {
-      "type": "bearer",
-      "token": "$serviceToken"
-    },
-    "headers": {
-      "Content-Type": "application/json"
-    },
-    "body": {
-      "patient_id": "$patientId",
-      "criteria": "$criteria"
-    }
-  }
+    "format": "json",
+    "bind": "message",
+    "meta": "request_info"
+  },
+  "input": [
+    { "var": "message",      "type": "object" },
+    { "var": "request_info", "type": "object", "default": {} }
+  ],
+  "output": { "type": "string" },
+  "logic": [ ... ]
 }
 ```
 
-**GET with basic auth:**
+**`tcp_listener`** additionally accepts `framing`: `line` (newline-delimited messages, default) or `length_prefix` (4-byte big-endian length header). Each frame is one message, parsed per `format`.
+
+**`udp_listener`**: each datagram is one message.
 
 ```json
 {
-  "source": "lab_results",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://lab-api.example.com/results/$patient_id",
-    "method": "GET",
-    "auth": {
-      "type": "basic",
-      "username": "$labUser",
-      "password": "$labPass"
-    },
-    "headers": {
-      "Accept": "application/json"
-    }
+  "trigger": {
+    "type": "tcp_listener",
+    "port": 6000,
+    "framing": "line",
+    "format": "text",
+    "bind": "raw_line"
   }
 }
 ```
 
-**GET with API key in query:**
+For TCP and UDP triggers the rule's return value is discarded by default; delivery of responses over the socket is out of scope for v1.
+
+---
+
+## Procedures and Rule Composition
+
+Criterion uses a **unified model**: a rule *is* a procedure. Any rule with an `id` (or `name`, for local procedures), an `input` contract, an `output` declaration, and `logic` can be invoked from another rule. There is no separate procedure formalism.
+
+### The `call` Expression
+
+`call` invokes another rule and yields its return value. It is a new Argument kind (alongside Literal, Value Reference, Return Literal, and Data Source Literal), so it can appear anywhere an Argument is accepted: assignments, dec-assigns, function inputs, conditions, and Return Blocks.
+
+| Field | Required | Description |
+|---|---|---|
+| `call` | yes | Target identifier. Resolved first against the document's local `procedures` (by `name`), then against the engine's rule registry (by `id`). |
+| `args` | no | Map of argument name → Argument. Must satisfy the callee's `input` contract. |
 
 ```json
 {
-  "source": "drug_interactions",
-  "type": "JSON",
-  "access": {
-    "type": "http",
-    "url": "https://drug-api.example.com/interactions",
-    "method": "GET",
-    "auth": {
-      "type": "api_key",
-      "name": "api_key",
-      "value": "$drugApiKey",
-      "in": "query"
-    },
-    "params": {
-      "drug1": "$medication_a",
-      "drug2": "$medication_b"
+  "var": "bmi",
+  "type": "decimal",
+  "=": {
+    "call": "bmi-calculator",
+    "args": { "weight_kg": "$weight", "height_m": "$height" }
+  }
+}
+```
+
+Compile-time validation:
+
+- The target must exist (local procedure or registry). Unknown target: `ERROR: unknown call target 'x'`.
+- Every required input of the callee must appear in `args`; each arg's type must match the callee's declared input type.
+- The callee must declare `output`; the `call` expression's type is the callee's `output.type`.
+- Call cycles (direct or indirect recursion) are a compile-time error in v1: `ERROR: call cycle detected: a → b → a`.
+
+As a standalone block, `call` accepts an optional `result` binding (same convention as Action Blocks) when the caller wants the value without an explicit dec-assign, or no binding at all when the callee is invoked for its actions only:
+
+```json
+{ "call": "audit-writer", "args": { "rule_id": "$ruleId", "outcome": "$outcome" } }
+```
+
+### Local Procedures
+
+A document may declare private helpers in a top-level `procedures` array. Each entry is rule-shaped: `name` (required, unique in the document), `input`, `output` (required), `logic`. Local procedures are callable only from the same document — they are not registered, not versioned, and not part of the document's public contract.
+
+```json
+{
+  "name": "Order Total With Tax",
+  "input": [ { "var": "subtotal", "type": "decimal" } ],
+  "output": { "type": "decimal" },
+  "procedures": [
+    {
+      "name": "apply_tax",
+      "input": [ { "var": "amount", "type": "decimal" } ],
+      "output": { "type": "decimal" },
+      "logic": [
+        { "return": { "*": ["$amount", 1.21] } }
+      ]
+    }
+  ],
+  "logic": [
+    { "return": { "call": "apply_tax", "args": { "amount": "$subtotal" } } }
+  ]
+}
+```
+
+An error returned by a callee propagates to the caller and stops execution (`CALL_FAILED`, with the callee's error nested under `cause`), exactly as a failed data source does — see [Error Handling](#error-handling).
+
+---
+
+## Object and Array Construction
+
+Mapping and transformation require building new values, not only extracting them. Because a bare JSON object is interpreted as a function call, construction uses explicit constructor keys. Both constructors accept any Argument (literals, `$references`, function results, Data Source Literals, `call` expressions) and nest freely.
+
+**`object`** — builds a new `object` from a key → Argument map:
+
+```json
+{
+  "var": "summary",
+  "type": "object",
+  "=": {
+    "object": {
+      "id": "$patient_id",
+      "bmi": { "/": ["$weight", { "*": ["$height", "$height"] }] },
+      "reviewed": false,
+      "tags": { "array": ["intake", "$source_system"] }
     }
   }
 }
 ```
 
+**`array`** — builds a new `array` from an ordered list of Arguments. All elements must resolve to the same type (arrays are homogeneous); a mixed-type constructor is a compile-time error.
 
+```json
+{
+  "var": "coords",
+  "type": "array",
+  "items": "decimal",
+  "=": { "array": ["$lat", "$lon"] }
+}
+```
+
+---
 
 ## Functions
 
@@ -912,374 +1297,308 @@ Returns a new string with all occurrences of the second Argument replaced by the
 }
 ```
 
-## Criterion Data Types
+---
 
-Every variable and function result in Criterion has one of the following types. The type determines what values a variable can hold and what operations are valid on it.
+### Collection Functions
 
-| Type | Description | JSON literal example |
+Collection functions never mutate their inputs — they return new values.
+
+| Function | Signature | Returns |
 |---|---|---|
-| `boolean` | A truth value | `true` or `false` |
-| `integer` | A whole number, positive or negative | `42`, `-7` |
-| `decimal` | A number with a decimal part, represented with exact precision | `3.14`, `-0.5` |
-| `string` | A sequence of characters | `"hello"` |
-| `date` | A calendar date, encoded as an ISO 8601 string | `"2024-01-15"` |
-| `datetime` | A date and time with timezone, encoded as ISO 8601 | `"2024-01-15T10:30:00Z"` |
-| `array` | An ordered collection of values of the same type | `[1, 2, 3]` |
-| `object` | An untyped key-value map | `{"key": "value"}` |
+| `size` | `[array]` or `[object]` | `integer` — element count / key count |
+| `get` | `[array, index]` or `[object, key]` | the element / value (see typing note) |
+| `set` | `[array, index, value]` or `[object, key, value]` | new array / object with the entry replaced or added |
+| `merge` | `[object, object]` | new object; keys from the second override the first |
+| `keys` | `[object]` | `array` of `string` |
+| `has` | `[object, key]` | `boolean` |
+| `in` | `[value, array]` | `boolean` — membership test |
+| `indexOf` | `[array, value]` | `integer` — first index, `-1` if absent |
+| `append` | `[array, value]` | new array with the value added at the end |
+| `slice` | `[array, start, end]` | new array, zero-based, end-exclusive |
+| `sort` | `[array]` or `[array, "asc"\|"desc"]` | new sorted array (element type must be comparable) |
+| `distinct` | `[array]` | new array with duplicates removed, first occurrence order |
+| `join` | `[array, separator]` | `string` |
+| `split` | `[string, separator]` | `array` of `string` (separator is a literal, not a pattern) |
 
-Declaration examples:
+`concat` is overloaded: with array inputs it concatenates arrays; with string inputs it concatenates strings.
+
+**Typing note on `get`:** for arrays, the result type is the array's `items` type, checked at compile time. For `object` (schema-less), the result type cannot be known statically; the value is checked against the target variable's declared type at execution time — the same exception to compile-time-only checking that applies to Data Source extraction.
 
 ```json
-{ "var": "active",     "type": "boolean"  }
-{ "var": "age",        "type": "integer"  }
-{ "var": "ratio",      "type": "decimal"  }
-{ "var": "name",       "type": "string"   }
-{ "var": "dob",        "type": "date"     }
-{ "var": "created_at", "type": "datetime" }
-{ "var": "scores",     "type": "array",   "items": "integer" }
-{ "var": "payload",    "type": "object"   }
+{ "var": "first_tag", "type": "string",  "=": { "get": ["$tags", 0] } },
+{ "var": "enriched",  "type": "object",  "=": { "merge": ["$record", { "object": { "processed": true } }] } },
+{ "var": "csv_line",  "type": "string",  "=": { "join": ["$fields", ","] } },
+{ "var": "parts",     "type": "array",   "items": "string", "=": { "split": ["$csv_line", ","] } }
 ```
 
-Arrays require an `items` field that specifies the type of each element. The `object` type is schema-less and can hold any key-value structure.
+---
 
+### Date and Time Functions
 
-## Type System
+| Function | Signature | Returns |
+|---|---|---|
+| `now` | `[]` | `datetime` — current instant, UTC, from the engine clock |
+| `today` | `[]` | `date` — current date, UTC |
+| `parseDate` | `[string, pattern]` | `date` |
+| `parseDatetime` | `[string, pattern]` | `datetime` |
+| `formatDate` | `[date\|datetime, pattern]` | `string` |
+| `dateAdd` | `[date\|datetime, amount, unit]` | same type as first argument |
+| `dateDiff` | `[a, b, unit]` | `integer` — `a` minus `b`, truncated toward zero |
+| `yearsAgo` | `[date, years]` | `boolean` — `true` if the date is at least N years before today |
 
-Criterion is strongly typed. Every variable, every function input, and every block condition has a declared or inferred type. **All type checking is performed at rule compilation time.** A rule that contains a type mismatch anywhere in its logic must be rejected before execution begins — it must never be partially executed and then fail at runtime due to a type error.
+`unit` is one of: `"years"`, `"months"`, `"days"`, `"hours"`, `"minutes"`, `"seconds"` (time units valid only for `datetime`). `pattern` uses Unicode date field symbols (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`). A failed parse is a runtime error.
 
-The type requirements for each construct are:
+`yearsAgo` originates in the reference implementation and is adopted as specified; it is the idiomatic age check:
 
-| Construct | Type requirement |
+```json
+{ "if": { "yearsAgo": ["$birth_date", 18] }, "then": [ { "return": "ADULT" } ], "else": [ { "return": "MINOR" } ] }
+```
+
+```json
+{ "var": "cutoff",   "type": "datetime", "=": { "dateAdd": [{ "now": [] }, -30, "days"] } },
+{ "var": "age_days", "type": "integer",  "=": { "dateDiff": [{ "today": [] }, "$birth_date", "days"] } },
+{ "var": "label",    "type": "string",   "=": { "formatDate": ["$created_at", "yyyy-MM-dd"] } }
+```
+
+---
+
+### Regular Expression Functions
+
+| Function | Signature | Returns |
+|---|---|---|
+| `matches` | `[string, pattern]` | `boolean` — `true` if the pattern matches anywhere in the string; use `^`/`$` anchors for full-string matching |
+| `regexExtract` | `[string, pattern]` or `[string, pattern, group]` | `string` — first match; with a `group` index, that capture group. No match yields `null` (see Null Handling) |
+| `regexReplace` | `[string, pattern, replacement]` | `string` — all occurrences replaced; `$1`…`$n` in the replacement refer to capture groups |
+
+```json
+{ "if": { "matches": ["$email", "^[^@]+@[^@]+$"] }, "then": [ ... ] },
+{ "var": "area_code", "type": "string", "=": { "regexExtract": ["$phone", "\\((\\d{3})\\)", 1] } },
+{ "var": "clean",     "type": "string", "=": { "regexReplace": ["$text", "\\s+", " "] } }
+```
+
+**Regex flavor:** patterns use **ECMAScript regular expression syntax** (as defined by the ECMA-262 specification): character classes, quantifiers, capture groups, alternation, anchors, lookarounds. Implementations on platforms without a native ECMAScript-compatible engine must emulate this syntax or document deviations explicitly.
+
+---
+
+### Type Conversion Functions
+
+The Data Source Literal `transform` values are also available as ordinary functions, usable in any expression: `toString`, `toInt`, `toDecimal`, `toBoolean`, `toDate`, `toDatetime`. Each takes one Argument and returns the converted value. A conversion that cannot be performed (e.g. `toInt` of `"abc"`) is a runtime error — no silent fallback (see Type Coercion Rules).
+
+```json
+{ "var": "port_num", "type": "integer", "=": { "toInt": "$port_string" } }
+```
+
+---
+
+## External Access Types
+
+Access types define the transport mechanism used by both Data Source Blocks (read) and Action Blocks (write). They are not tied to either concept — the same `http` access type that performs a GET for a Data Source can perform a POST in an Action Block.
+
+Defined access types:
+
+| Type | Description |
 |---|---|
-| `if` condition | `boolean` |
-| `while` condition | `boolean` |
-| `&&`, `\|\|`, `!`, `xor` inputs | `boolean` |
-| `<`, `>`, `==`, `!=`, `<=`, `>=` inputs | same type, or numeric-compatible (`integer` and `decimal`) |
-| `+`, `-`, `*`, `/`, `%`, `++`, `--` inputs | `integer` or `decimal` |
-| `%`, `++`, `--` inputs | `integer` only |
-| String function inputs | `string` |
-| `forEach` target | `array`; `as` binding inherits the `items` type |
-| `return` value | must match the `output` type declared on the rule, if present |
+| `http` | HTTP/HTTPS request. Method determines direction: `GET` for data sources, `POST`/`PUT`/`DELETE` for actions. |
+| `db` | Database access. Query type determines direction: `SELECT` for data sources, `INSERT`/`UPDATE`/`DELETE` for actions. |
+| `file` | File system access. Read for data sources, write for actions. |
 
-When a variable reference is used as input to any of these constructs, the compiler resolves its declared type and checks it against the requirement. A mismatch is reported as a compile-time error identifying the construct, the expected type, and the actual type.
+### HTTP Access Type
 
-**Example — `if` condition must be `boolean`:**
-
-```json
-{ "var": "score", "type": "integer" }
-```
-
-```json
-{
-  "if": "$score",
-  "then": [{ "return": true }]
-}
-```
-
-`ERROR: type mismatch — 'if' condition must be 'boolean', got 'integer'`
-
-**Example — logical operator inputs must be `boolean`:**
-
-```json
-{ "var": "age",    "type": "integer" }
-{ "var": "active", "type": "boolean" }
-```
-
-```json
-{ "&&": ["$age", "$active"] }
-```
-
-`ERROR: type mismatch — '&&' expects 'boolean' operands, got 'integer' for first operand`
-
-**Example — arithmetic inputs must be numeric:**
-
-```json
-{ "var": "name", "type": "string" }
-```
-
-```json
-{ "+": ["$name", 1] }
-```
-
-`ERROR: type mismatch — '+' expects numeric operands, got 'string'`
-
-
----
-
-## Candidate Features for v1
-
-The following features are proposed for inclusion in v1 of the specification. Each item includes a description and example. All previously open decisions in this section have been resolved (marked **Decided**); what remains is the editorial promotion of these sections into the core spec body.
-
----
-
-### Rule Metadata
-
-Add `id`, `description`, and `version` fields to the top-level rule object to support tooling, registries, and versioning.
-
-**Decided:** `name`, `id`, and `version` are required; `description` is optional. `id` and `version` are required because they are the handles for rule management: registries, deployment, auditing, and `call` resolution all identify a rule by `id` and select or pin it by `version` (see [Procedures and Rule Composition](#procedures-and-rule-composition)). Local procedures inside a document's `procedures` array are exempt — they are identified by `name` only and are not managed as standalone documents.
-
-```json
-{
-  "id": "eligibility-check-us-v1",
-  "name": "US Eligibility Check",
-  "description": "Returns true if the person is 18 or older and located in the US",
-  "version": "1.0.0",
-  "input": [
-    { "var": "age", "type": "integer" },
-    { "var": "country", "type": "string" }
-  ],
-  "logic": [...]
-}
-```
-
----
-
-### Output Declaration
-
-Add an `output` field to the top-level rule to declare the return type. Gives consumers and implementors a type contract for what the rule returns.
-
-**Decided:** optional. Two constraints apply when other features are used: a rule invoked via `call` must declare `output` (its return type must be known at compile time — see [Procedures and Rule Composition](#procedures-and-rule-composition)), and local procedures must declare it for the same reason. When `output` is present, every `return` value must match it (see [Type System](#type-system)).
-
-```json
-{
-  "name": "Is Eligible",
-  "input": [
-    { "var": "age", "type": "integer" }
-  ],
-  "output": { "type": "boolean" },
-  "logic": [
-    { "return": { ">=": ["$age", 18] } }
-  ]
-}
-```
-
----
-
-### Else-If / Chained Conditions
-
-**Decided:** no `elseif` syntax. Nested `if` inside `else` is the canonical pattern for chained boolean conditions — no new syntax, no second way to write the same logic. For dispatching on the value of a single expression, use the [Switch-Case Block](#switch-case-block) instead.
-
-```json
-{
-  "if": { "<": ["$score", 50] },
-  "then": [{ "return": "fail" }],
-  "else": [
-    {
-      "if": { "<": ["$score", 70] },
-      "then": [{ "return": "pass" }],
-      "else": [{ "return": "distinction" }]
-    }
-  ]
-}
-```
-
----
-
-### Switch-Case Block
-
-Dispatches on the value of one expression. The `switch` value is evaluated once, then each entry in `cases` is tested in order; the first matching case's `do` Block List executes and the block ends — there is no fall-through. If no case matches, the optional `default` Block List executes.
-
-Two match forms per case:
-
-- `"==": <value>` — matches when the switch value equals the given Argument.
-- `"in": [<value>, ...]` — matches when the switch value equals any element of the given array.
-
-All case values must be type-compatible with the `switch` expression — checked at rule compilation time. `switch` accepts any Argument (variable reference, function result, Data Source Literal, `call`).
-
-```json
-{
-  "switch": "$triage_color",
-  "cases": [
-    { "==": "red",              "do": [ { "return": "IMMEDIATE" } ] },
-    { "==": "orange",           "do": [ { "return": "VERY_URGENT" } ] },
-    { "in": ["yellow", "green"], "do": [ { "return": "STANDARD" } ] }
-  ],
-  "default": [ { "return": "UNCLASSIFIED" } ]
-}
-```
-
-Chained *boolean* conditions (each branch testing a different expression) are not switch material — use nested `if`/`else` for those.
-
----
-
-### Iteration Blocks
-
-#### forEach
-
-Iterates over each element of an array variable, binding the current element to a named variable for use inside the `do` block.
-
-The variable named in `as` is implicitly typed: its type is taken from the `items` declaration of the array variable referenced in `forEach`. Operations inside `do` that are incompatible with that type must produce a type mismatch error at rule compilation time, not at runtime.
-
-For example, if `$items` is declared as `array` of `date`, the rule below must fail to compile because `+` does not accept `date` operands:
-
-```json
-{ "var": "items", "type": "array", "items": "date" }
-```
-
-```json
-{
-  "forEach": "$items",
-  "as": "item",
-  "do": [
-    { "$total": { "+": ["$total", "$item"] } }
-  ]
-}
-```
-
-`+ ERROR: type mismatch — '+' expects numeric operands, 'item' is 'date'`
-
-A valid usage where `$items` is declared as `array` of `integer`:
-
-```json
-{ "var": "items", "type": "array", "items": "integer" }
-{ "var": "total", "type": "integer", "=": 0 }
-```
-
-```json
-{
-  "forEach": "$items",
-  "as": "item",
-  "do": [
-    { "$total": { "+": ["$total", "$item"] } }
-  ]
-}
-```
-
-#### while
-
-Repeats the `do` block while the condition is `true`. The condition must resolve to `boolean` — passing any other type is a compile-time error.
-
-```json
-{
-  "while": { "<": ["$count", 10] },
-  "do": [
-    { "$count": { "++": "$count" } }
-  ]
-}
-```
-
----
-
-### Action Blocks
-
-Action Blocks are the **outbound, write** counterpart to Data Source Blocks. They use the same [External Access Types](#external-access-types) (`http`, `db`, `file`) but in write mode: sending notifications, invoking webhooks, creating or modifying remote resources, writing audit records, etc.
-
-The key distinction from Data Source Blocks:
-- **Data Source Block** — reads external data into the rule (inbound). Must not modify state.
-- **Action Block** — pushes data out from the rule (outbound). Does not return extractable data, only an optional status result.
-
-**Decided:** v1 includes all three action types — HTTP, DB, and FILE (local/FTP/SFTP/S3). The ETL and integration use cases require outbound writes to all three transports.
-
-#### HTTP Action
-
-HTTP Actions use methods that modify state (`POST`, `PUT`, `PATCH`, `DELETE`). Use cases include: invoking a webhook, sending a notification, creating or updating a remote resource, triggering an integration.
-
-HTTP Actions accept the same `auth`, `headers`, `params`, in-URL variable substitution, `timeout`, and `retry` fields as the [HTTP Access Type](#http-access-type) — the transport configuration is shared; only the direction differs.
-
-```json
-{
-  "action": "http",
-  "method": "POST",
-  "url": "https://api.example.com/notifications",
-  "headers": {
-    "Content-Type": "application/json",
-    "Authorization": "$authToken"
-  },
-  "body": "$payload",
-  "result": "$httpResponse"
-}
-```
-
-```json
-{
-  "action": "http",
-  "method": "DELETE",
-  "url": "https://api.example.com/sessions/$sessionId",
-  "result": "$httpResponse"
-}
-```
-
-#### DB Action
-
-```json
-{
-  "action": "db",
-  "operation": "insert",
-  "connection": "main",
-  "table": "audit_log",
-  "values": {
-    "rule_id": "$ruleId",
-    "outcome": "$result"
-  },
-  "result": "$insertedId"
-}
-```
-
-#### FILE Action
-
-FILE Actions write data to the local file system or to a remote server (`ftp`, `sftp`, `s3` — the same `remote` object used by the FILE access type). Supported output formats: `json`, `csv`.
+The `http` access type supports authentication, custom headers, query parameters, in-URL variable substitution, and request bodies.
 
 | Field | Required | Description |
 |---|---|---|
-| `action` | yes | `"file"`. |
-| `mode` | yes | `write` (create or replace) or `append` (add to existing content). `append` is not supported for `s3` — using it is a compile-time error. |
-| `path` | yes (local) | Target file path. Accepts in-path `$variable` substitution. Mutually exclusive with `remote`. |
-| `remote` | yes (remote) | Remote connection object — same fields as the FILE access type, including the `s3` protocol. Mutually exclusive with `path`. |
-| `format` | no | `json` or `csv`. Inferred from file extension if omitted. |
-| `content` | yes | The value to write: any Argument. Objects and arrays are serialized according to `format`; strings are written as-is. |
-| `csv_options` | no | Same as the FILE access type: `delimiter`, `has_header`. When writing an array of objects with `has_header: true`, the object keys become the header row. |
-| `result` | no | Result binding. See [Action Result Binding](#action-result-binding). |
+| `url` | yes | Target URL. May contain `$variable` references resolved at execution time. |
+| `method` | yes | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `auth` | no | Authentication configuration. See [HTTP Authentication](#http-authentication) below. |
+| `headers` | no | Map of header names to values. Values may be literal strings or `$variable` references. |
+| `params` | no | Map of URL query parameter names to values. Values may be literal strings or `$variable` references. Appended as `?key=value&...` to the URL. |
+| `body` | no | Request body. Valid for `POST`, `PUT`, `PATCH`. May be a literal object or a `$variable` reference. |
+
+#### In-URL Variable Substitution
+
+`$variable` references embedded in the `url` string are resolved to their current rule variable values before the request is sent. This enables dynamic endpoint paths without string concatenation.
 
 ```json
 {
-  "action": "file",
-  "mode": "write",
-  "path": "/data/out/report_$run_date.json",
-  "format": "json",
-  "content": "$records",
-  "result": "$writeResult"
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Patient/$patient_id",
+    "method": "GET"
+  }
 }
 ```
 
-#### Action Result Binding
+If `$patient_id` is `"12345"` at execution time, the resolved URL is `https://my-fhir-server/Patient/12345`. A `$variable` reference in the URL that does not match a declared rule variable is a compile-time error.
 
-Every Action Block accepts an optional `result` field naming a variable (with the `$` reference prefix) that receives the action's outcome. The variable is implicitly declared as `object` at that point and is visible in the enclosing scope. Its shape depends on the action type:
+#### HTTP Authentication
 
-| Action | Result fields |
-|---|---|
-| `http` | `status` (integer), `headers` (object), `body` (object or string) |
-| `db` | `affected_rows` (integer), `generated_id` (when the driver reports one) |
-| `file` | `path` (string), `bytes_written` (integer) |
+The `auth` field selects an authentication strategy. Three strategies are defined:
 
-A failed action produces a structured error (`ACTION_FAILED`) and stops execution — see [Error Handling](#error-handling). The `result` variable is only assigned on success.
+**`basic`** — sends Base64-encoded `username:password` as an `Authorization: Basic ...` header:
 
----
+```json
+"auth": {
+  "type": "basic",
+  "username": "$apiUser",
+  "password": "$apiPass"
+}
+```
 
-### Variable Scope Rules
+**`bearer`** — sends a token as `Authorization: Bearer <token>`:
 
-Variables declared inside `then`, `else`, or `do` blocks are local to that block. Variables declared in the top-level `logic` block are accessible from all nested blocks.
+```json
+"auth": {
+  "type": "bearer",
+  "token": "$authToken"
+}
+```
+
+**`api_key`** — injects a key/value pair into a header or query parameter:
+
+```json
+"auth": {
+  "type": "api_key",
+  "name": "X-API-Key",
+  "value": "$apiKey",
+  "in": "header"
+}
+```
+
+```json
+"auth": {
+  "type": "api_key",
+  "name": "api_key",
+  "value": "$apiKey",
+  "in": "query"
+}
+```
+
+The `in` field accepts `"header"` or `"query"`. All credential fields (`username`, `password`, `token`, `value`) accept `$variable` references.
+
+#### HTTP Examples
+
+**GET with bearer auth, custom headers, and in-URL variable:**
 
 ```json
 {
-  "if": "$isAdmin",
-  "then": [
-    { "var": "level", "type": "integer", "=": 10 }
-  ],
-  "else": [
-    { "var": "level", "type": "integer", "=": 1 }
-  ]
+  "source": "patient",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Patient/$patient_id",
+    "method": "GET",
+    "auth": {
+      "type": "bearer",
+      "token": "$authToken"
+    },
+    "headers": {
+      "Accept": "application/fhir+json",
+      "X-Tenant-Id": "$tenantId"
+    }
+  }
 }
 ```
 
-`level` in `then` and `level` in `else` are separate variables in separate scopes.
+**GET with query parameters:**
+
+```json
+{
+  "source": "encounters",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://my-fhir-server/Encounter",
+    "method": "GET",
+    "auth": {
+      "type": "bearer",
+      "token": "$authToken"
+    },
+    "params": {
+      "patient": "$patient_id",
+      "date": "$encounter_date",
+      "_count": "100"
+    }
+  }
+}
+```
+
+**POST with body and bearer auth:**
+
+```json
+{
+  "source": "analysis_result",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://api.example.com/analyze",
+    "method": "POST",
+    "auth": {
+      "type": "bearer",
+      "token": "$serviceToken"
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "patient_id": "$patientId",
+      "criteria": "$criteria"
+    }
+  }
+}
+```
+
+**GET with basic auth:**
+
+```json
+{
+  "source": "lab_results",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://lab-api.example.com/results/$patient_id",
+    "method": "GET",
+    "auth": {
+      "type": "basic",
+      "username": "$labUser",
+      "password": "$labPass"
+    },
+    "headers": {
+      "Accept": "application/json"
+    }
+  }
+}
+```
+
+**GET with API key in query:**
+
+```json
+{
+  "source": "drug_interactions",
+  "type": "JSON",
+  "access": {
+    "type": "http",
+    "url": "https://drug-api.example.com/interactions",
+    "method": "GET",
+    "auth": {
+      "type": "api_key",
+      "name": "api_key",
+      "value": "$drugApiKey",
+      "in": "query"
+    },
+    "params": {
+      "drug1": "$medication_a",
+      "drug2": "$medication_b"
+    }
+  }
+}
+```
 
 ---
 
-### Additional Data Source Access Types
-
-Currently only HTTP GET is specified. Proposed additional access types:
-
-#### FILE Access Type
+### FILE Access Type
 
 The `file` access type reads data from a local file system path or a remote file server (FTP/SFTP). Supported formats: `JSON`, `CSV`, `XLSX`. The source may be a single file or all files in a directory that match a configurable glob filter.
 
@@ -1310,7 +1629,7 @@ The `file` access type reads data from a local file system path or a remote file
 | `csv` | Each row becomes an object. Named fields require `has_header: true`. |
 | `xlsx` | First sheet is read by default. |
 
-##### FILE Examples
+#### FILE Examples
 
 **Single local JSON file:**
 
@@ -1407,7 +1726,7 @@ The `file` access type reads data from a local file system path or a remote file
 }
 ```
 
-#### DB Access Type
+### DB Access Type
 
 The `db` access type executes a SQL query against a relational database. The connection can be referenced by a pre-configured name (from the engine's connection registry) or specified inline with full credentials.
 
@@ -1428,7 +1747,7 @@ The `db` access type executes a SQL query against a relational database. The con
 | `credentials` | no | Object with `username` and `password`, both accepting `$variable`. |
 | `options` | no | Driver-specific key/value options (e.g. `encrypt`, `connection_timeout`). |
 
-##### DB Examples
+#### DB Examples
 
 **Named connection reference:**
 
@@ -1513,502 +1832,6 @@ The `db` access type executes a SQL query against a relational database. The con
 
 ---
 
-### Data Source Literal — `aggregate` and `transform` Values
-
-**Decided:** the tables below are the final v1 enumerations of native `aggregate` and `transform` values.
-
-**`aggregate`** — controls how to reduce multiple extraction results. An aggregate is a **many-to-one function**: it takes the array of extraction matches and returns a single value (except `all`, which returns the array itself). Each native aggregate is defined over certain input types (e.g. `sum`, `min`, `max`, `avg` require numeric matches):
-
-| Value | Meaning |
-|---|---|
-| `first` | Use the first match |
-| `last` | Use the last match |
-| `all` | Return all matches as an `array` |
-| `count` | Return the number of matches as `integer` |
-| `sum` | Sum all numeric matches |
-| `min` | Minimum of numeric matches |
-| `max` | Maximum of numeric matches |
-| `avg` | Arithmetic mean of numeric matches, as `decimal` |
-
-**Custom aggregates via procedures.** The native list is extensible without leaving the formalism: `aggregate` also accepts a `call` to a procedure or rule defined in this spec, as long as the callee's contract is many-to-one — exactly one `input` of type `array` and a scalar `output`. The extraction matches are passed as the array argument.
-
-```json
-{
-  "var": "spread",
-  "type": "decimal",
-  "=": {
-    "source": "@readings",
-    "extract": { "jsonpath": "$.readings[*].value" },
-    "aggregate": { "call": "range_spread" },
-    "transform": "noop"
-  }
-}
-```
-
-Where `range_spread` is a procedure with `input: [ { "var": "values", "type": "array", "items": "decimal" } ]` and `output: { "type": "decimal" }`. The compile-time contract check is the same as any `call`.
-
-**`transform`** — post-extraction value conversion:
-
-| Value | Meaning |
-|---|---|
-| `noop` | No transformation, use value as-is |
-| `toString` | Convert to `string` |
-| `toInt` | Parse as `integer` |
-| `toDecimal` | Parse as `decimal` |
-| `toBoolean` | Parse as `boolean` |
-| `trim` | Remove leading/trailing whitespace |
-| `toLower` | Convert to lowercase |
-| `toUpper` | Convert to uppercase |
-| `toDate` | Parse as `date` (ISO 8601 `yyyy-MM-dd`) |
-| `toDatetime` | Parse as `datetime` (ISO 8601 with timezone) |
-
-Example using non-default options:
-
-```json
-{
-  "$totalScore": {
-    "source": "@results",
-    "extract": { "jsonpath": "$.scores[*]" },
-    "aggregate": "sum",
-    "transform": "noop"
-  }
-}
-```
-
----
-
-### jsonpath — Single Path
-
-**Decided:** `jsonpath` (and `xpath`) take a **single path string**, not an array. A path identifies one expected piece of data with one meaning; "fallback" across paths makes no semantic sense — if the rule needs the patient's date of birth, that lives at one path, and no other path is a substitute for it. Sources with genuinely divergent layouts are different sources and should be handled with explicit logic (extract, `isNull` check, extract again) or separate rules, where the difference is visible instead of hidden in an extraction list.
-
-```json
-{
-  "$sex": {
-    "source": "@patient",
-    "extract": {
-      "jsonpath": "$.gender"
-    },
-    "aggregate": "first",
-    "transform": "noop"
-  }
-}
-```
-
-An array value for `jsonpath` or `xpath` is a compile-time error.
-
----
-
-### Null / Missing Value Handling
-
-**Decided:** Criterion has a **native `null` value**. It is assignable to any variable regardless of declared type, and any function, procedure, or rule may produce it as a result.
-
-**Producers of `null`:**
-
-- The JSON literal `null` in an assignment or dec-assign: `{ "$x": null }`.
-- An extraction (Data Source Literal) with no match — unless a `default` is specified.
-- `regexExtract` with no match.
-- `get` on a missing object key (use `has` to pre-check).
-- A `call` whose callee returns `null`.
-
-**Operating on `null`:** `isNull` is the only construct that accepts a possibly-null value; it returns `true`/`false` and is the canonical test. Every other operation — arithmetic, comparison (including `==`), logic, string and collection functions — produces a runtime error (`NULL_VALUE`) when an operand is `null`. Testing null via `{ "==": ["$x", null] }` is not supported; use `isNull`.
-
-**Inputs are non-nullable by default.** A caller may not pass `null` for a regular input — doing so is rejected with the same structured-error mechanism as a missing required input (`code: "NULL_INPUT"`). For expressiveness, an input may be explicitly marked nullable with the `optional` flag:
-
-```json
-{ "var": "middle_name", "type": "string", "optional": true }
-```
-
-Semantics of the three input modes:
-
-| Declaration | Caller omits it | Caller passes `null` |
-|---|---|---|
-| `{ "var": "x", "type": "t" }` | error `MISSING_REQUIRED_INPUT` | error `NULL_INPUT` |
-| `{ "var": "x", "type": "t", "default": v }` | value is `v` | error `NULL_INPUT` |
-| `{ "var": "x", "type": "t", "optional": true }` | value is `null` | value is `null` |
-
-`optional` and `default` may be combined: omitted → `default`, explicit `null` → `null`. The `optional` flag applies equally to rule inputs and local procedure inputs. Logic receiving an `optional` input is expected to guard it with `isNull` before use.
-
-**`default` field on Data Source Literal:**
-
-```json
-{
-  "$age": {
-    "source": "@patient",
-    "extract": { "jsonpath": "$.age" },
-    "aggregate": "first",
-    "transform": "toInt",
-    "default": 0
-  }
-}
-```
-
-**`isNull` function:**
-
-```json
-{
-  "if": { "isNull": "$age" },
-  "then": [{ "return": false }],
-  "else": [{ "return": { ">=": ["$age", 18] } }]
-}
-```
-
----
-
-### Error Handling
-
-**Decided:** error handling is an **engine-internal** concern, not a user-facing language feature. There is no `try`/`catch` construct and no error-typed values in rule logic. The engine checks for errors and performs its own internal exception handling at every step; when a runtime failure occurs, rule execution stops and a structured error object is returned to the caller. Implementors handle it at the host level.
-
-Error object shape:
-
-```json
-{
-  "error": {
-    "code": "DATA_SOURCE_UNAVAILABLE",
-    "message": "HTTP GET to patient endpoint returned 503",
-    "source": "patient"
-  }
-}
-```
-
-Defined error codes (extensible by implementations, which must document additions):
-
-| Code | Produced by |
-|---|---|
-| `MISSING_REQUIRED_INPUT` | Required input not provided (before execution) |
-| `NULL_INPUT` | `null` passed for a non-`optional` input (before execution) |
-| `NULL_VALUE` | Operation on a `null` operand |
-| `DATA_SOURCE_UNAVAILABLE` | Data source fetch failed (after retries, if configured) |
-| `ACTION_FAILED` | Action execution failed (after retries, if configured) |
-| `CONVERSION_ERROR` | Failed type conversion (`toInt` of `"abc"`, unparsable date, …) |
-| `MAX_ITERATIONS_EXCEEDED` | `while` exceeded its `max_iterations` or the engine's global cap |
-| `SECRET_NOT_FOUND` | Unresolvable secret reference |
-| `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
-
-Resilience belongs in configuration, not control flow: use `retry`/`timeout` on access types for transient failures, extraction `default` for missing data, and validation logic (`isNull`, `matches`, `has`) to skip bad records before performing a failable operation.
-
----
-
-### Variable Naming Rules
-
-Proposed rules for valid variable names:
-
-- Pattern: `[a-zA-Z_][a-zA-Z0-9_]*`
-- Case-sensitive: `myVar` and `MyVar` are distinct variables
-- Maximum length: 64 characters
-- The `$` prefix is a reference marker, not part of the name itself
-
-Valid: `age`, `patient_id`, `isActive`, `_temp`, `x1`
-
-Invalid: `1count` (starts with digit), `my-var` (hyphen not allowed), `my var` (space not allowed)
-
----
-
-### Type Coercion Rules
-
-**Decided: permissive widening.** Lossless conversions are applied implicitly; lossy conversions are never implicit — they require an explicit conversion function or extraction `transform`.
-
-Implicit (lossless) conversions:
-
-| From | To | Where |
-|---|---|---|
-| `integer` | `decimal` | assignments, function arguments, comparisons, mixed arithmetic |
-| `boolean`, `integer`, `decimal`, `date`, `datetime` | `string` | `concat` arguments only — each value is converted as by `toString` |
-
-Everything outside this table is a type mismatch. Lossy conversions (`decimal`→`integer`, `string`→number, `datetime`→`date`, …) must be written explicitly (`toInt`, `toDecimal`, `formatDate`, …). When the offending types are statically known the mismatch is a compile-time error; when the value originates from dynamic data (extraction, object `get`) it surfaces as a runtime `CONVERSION_ERROR`.
-
-```json
-{ "var": "ratio", "type": "decimal", "=": "$count" }
-```
-Valid — `$count` is `integer`, widened on assignment.
-
-```json
-{ "concat": ["total: ", "$count"] }
-```
-Valid — `$count` converted to string inside `concat`.
-
-```json
-{ "var": "age", "type": "integer", "=": 3.14 }
-```
-`ERROR: type mismatch — cannot assign 'decimal' to 'integer' (no implicit narrowing; use toInt)` — never silently truncated to `3`.
-
----
-
-### Procedures and Rule Composition
-
-Criterion uses a **unified model**: a rule *is* a procedure. Any rule with an `id` (or `name`, for local procedures), an `input` contract, an `output` declaration, and `logic` can be invoked from another rule. There is no separate procedure formalism.
-
-#### The `call` Expression
-
-`call` invokes another rule and yields its return value. It is a new Argument kind (alongside Literal, Value Reference, Return Literal, and Data Source Literal), so it can appear anywhere an Argument is accepted: assignments, dec-assigns, function inputs, conditions, and Return Blocks.
-
-| Field | Required | Description |
-|---|---|---|
-| `call` | yes | Target identifier. Resolved first against the document's local `procedures` (by `name`), then against the engine's rule registry (by `id`). |
-| `args` | no | Map of argument name → Argument. Must satisfy the callee's `input` contract. |
-
-```json
-{
-  "var": "bmi",
-  "type": "decimal",
-  "=": {
-    "call": "bmi-calculator",
-    "args": { "weight_kg": "$weight", "height_m": "$height" }
-  }
-}
-```
-
-Compile-time validation:
-
-- The target must exist (local procedure or registry). Unknown target: `ERROR: unknown call target 'x'`.
-- Every required input of the callee must appear in `args`; each arg's type must match the callee's declared input type.
-- The callee must declare `output`; the `call` expression's type is the callee's `output.type`.
-- Call cycles (direct or indirect recursion) are a compile-time error in v1: `ERROR: call cycle detected: a → b → a`.
-
-As a standalone block, `call` accepts an optional `result` binding (same convention as Action Blocks) when the caller wants the value without an explicit dec-assign, or no binding at all when the callee is invoked for its actions only:
-
-```json
-{ "call": "audit-writer", "args": { "rule_id": "$ruleId", "outcome": "$outcome" } }
-```
-
-#### Local Procedures
-
-A document may declare private helpers in a top-level `procedures` array. Each entry is rule-shaped: `name` (required, unique in the document), `input`, `output` (required), `logic`. Local procedures are callable only from the same document — they are not registered, not versioned, and not part of the document's public contract.
-
-```json
-{
-  "name": "Order Total With Tax",
-  "input": [ { "var": "subtotal", "type": "decimal" } ],
-  "output": { "type": "decimal" },
-  "procedures": [
-    {
-      "name": "apply_tax",
-      "input": [ { "var": "amount", "type": "decimal" } ],
-      "output": { "type": "decimal" },
-      "logic": [
-        { "return": { "*": ["$amount", 1.21] } }
-      ]
-    }
-  ],
-  "logic": [
-    { "return": { "call": "apply_tax", "args": { "amount": "$subtotal" } } }
-  ]
-}
-```
-
-An error returned by a callee propagates to the caller and stops execution (`CALL_FAILED`, with the callee's error nested under `cause`), exactly as a failed data source does — see [Error Handling](#error-handling).
-
----
-
-### Triggers — Live Message Intake
-
-A rule may declare a top-level `trigger` section. The **engine** owns the listener lifecycle: it opens the socket or HTTP endpoint, accepts messages, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening constructs inside `logic`.
-
-The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default`, since there is no caller to supply them — a triggered rule with an unbound, non-default input is a compile-time error. A document may declare at most one `trigger`. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
-
-| Field | Required | Description |
-|---|---|---|
-| `type` | yes | `http_listener`, `tcp_listener`, or `udp_listener`. |
-| `port` | yes | Port to listen on. |
-| `format` | no | How to parse the message before binding: `json` (default) or `text`. `json` binds an `object`; `text` binds a `string`. |
-| `bind` | yes | Name of the declared input that receives each message. |
-| `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
-
-**`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`). The rule's return value is serialized as the HTTP response body with status 200; a structured error yields status 500 (400 for message parse failures).
-
-```json
-{
-  "name": "Observation Intake",
-  "trigger": {
-    "type": "http_listener",
-    "port": 8080,
-    "path": "/intake/observation",
-    "method": "POST",
-    "format": "json",
-    "bind": "message",
-    "meta": "request_info"
-  },
-  "input": [
-    { "var": "message",      "type": "object" },
-    { "var": "request_info", "type": "object", "default": {} }
-  ],
-  "output": { "type": "string" },
-  "logic": [ ... ]
-}
-```
-
-**`tcp_listener`** additionally accepts `framing`: `line` (newline-delimited messages, default) or `length_prefix` (4-byte big-endian length header). Each frame is one message, parsed per `format`.
-
-**`udp_listener`**: each datagram is one message.
-
-```json
-{
-  "trigger": {
-    "type": "tcp_listener",
-    "port": 6000,
-    "framing": "line",
-    "format": "text",
-    "bind": "raw_line"
-  }
-}
-```
-
-For TCP and UDP triggers the rule's return value is discarded by default; delivery of responses over the socket is out of scope for v1.
-
----
-
-### Object and Array Construction
-
-Mapping and transformation require building new values, not only extracting them. Because a bare JSON object is interpreted as a function call, construction uses explicit constructor keys. Both constructors accept any Argument (literals, `$references`, function results, Data Source Literals, `call` expressions) and nest freely.
-
-**`object`** — builds a new `object` from a key → Argument map:
-
-```json
-{
-  "var": "summary",
-  "type": "object",
-  "=": {
-    "object": {
-      "id": "$patient_id",
-      "bmi": { "/": ["$weight", { "*": ["$height", "$height"] }] },
-      "reviewed": false,
-      "tags": { "array": ["intake", "$source_system"] }
-    }
-  }
-}
-```
-
-**`array`** — builds a new `array` from an ordered list of Arguments. All elements must resolve to the same type (arrays are homogeneous); a mixed-type constructor is a compile-time error.
-
-```json
-{
-  "var": "coords",
-  "type": "array",
-  "items": "decimal",
-  "=": { "array": ["$lat", "$lon"] }
-}
-```
-
----
-
-### Collection Functions
-
-Collection functions never mutate their inputs — they return new values.
-
-| Function | Signature | Returns |
-|---|---|---|
-| `size` | `[array]` or `[object]` | `integer` — element count / key count |
-| `get` | `[array, index]` or `[object, key]` | the element / value (see typing note) |
-| `set` | `[array, index, value]` or `[object, key, value]` | new array / object with the entry replaced or added |
-| `merge` | `[object, object]` | new object; keys from the second override the first |
-| `keys` | `[object]` | `array` of `string` |
-| `has` | `[object, key]` | `boolean` |
-| `in` | `[value, array]` | `boolean` — membership test |
-| `indexOf` | `[array, value]` | `integer` — first index, `-1` if absent |
-| `append` | `[array, value]` | new array with the value added at the end |
-| `slice` | `[array, start, end]` | new array, zero-based, end-exclusive |
-| `sort` | `[array]` or `[array, "asc"\|"desc"]` | new sorted array (element type must be comparable) |
-| `distinct` | `[array]` | new array with duplicates removed, first occurrence order |
-| `join` | `[array, separator]` | `string` |
-| `split` | `[string, separator]` | `array` of `string` (separator is a literal, not a pattern) |
-
-`concat` is overloaded: with array inputs it concatenates arrays; with string inputs it concatenates strings.
-
-**Typing note on `get`:** for arrays, the result type is the array's `items` type, checked at compile time. For `object` (schema-less), the result type cannot be known statically; the value is checked against the target variable's declared type at execution time — the same exception to compile-time-only checking that applies to Data Source extraction.
-
-```json
-{ "var": "first_tag", "type": "string",  "=": { "get": ["$tags", 0] } },
-{ "var": "enriched",  "type": "object",  "=": { "merge": ["$record", { "object": { "processed": true } }] } },
-{ "var": "csv_line",  "type": "string",  "=": { "join": ["$fields", ","] } },
-{ "var": "parts",     "type": "array",   "items": "string", "=": { "split": ["$csv_line", ","] } }
-```
-
----
-
-### Date and Time Functions
-
-| Function | Signature | Returns |
-|---|---|---|
-| `now` | `[]` | `datetime` — current instant, UTC, from the engine clock |
-| `today` | `[]` | `date` — current date, UTC |
-| `parseDate` | `[string, pattern]` | `date` |
-| `parseDatetime` | `[string, pattern]` | `datetime` |
-| `formatDate` | `[date\|datetime, pattern]` | `string` |
-| `dateAdd` | `[date\|datetime, amount, unit]` | same type as first argument |
-| `dateDiff` | `[a, b, unit]` | `integer` — `a` minus `b`, truncated toward zero |
-| `yearsAgo` | `[date, years]` | `boolean` — `true` if the date is at least N years before today |
-
-`unit` is one of: `"years"`, `"months"`, `"days"`, `"hours"`, `"minutes"`, `"seconds"` (time units valid only for `datetime`). `pattern` uses Unicode date field symbols (`yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`). A failed parse is a runtime error.
-
-`yearsAgo` originates in the reference implementation and is adopted as specified; it is the idiomatic age check:
-
-```json
-{ "if": { "yearsAgo": ["$birth_date", 18] }, "then": [ { "return": "ADULT" } ], "else": [ { "return": "MINOR" } ] }
-```
-
-```json
-{ "var": "cutoff",   "type": "datetime", "=": { "dateAdd": [{ "now": [] }, -30, "days"] } },
-{ "var": "age_days", "type": "integer",  "=": { "dateDiff": [{ "today": [] }, "$birth_date", "days"] } },
-{ "var": "label",    "type": "string",   "=": { "formatDate": ["$created_at", "yyyy-MM-dd"] } }
-```
-
----
-
-### Regular Expression Functions
-
-| Function | Signature | Returns |
-|---|---|---|
-| `matches` | `[string, pattern]` | `boolean` — `true` if the pattern matches anywhere in the string; use `^`/`$` anchors for full-string matching |
-| `regexExtract` | `[string, pattern]` or `[string, pattern, group]` | `string` — first match; with a `group` index, that capture group. No match yields `null` (see Null Handling) |
-| `regexReplace` | `[string, pattern, replacement]` | `string` — all occurrences replaced; `$1`…`$n` in the replacement refer to capture groups |
-
-```json
-{ "if": { "matches": ["$email", "^[^@]+@[^@]+$"] }, "then": [ ... ] },
-{ "var": "area_code", "type": "string", "=": { "regexExtract": ["$phone", "\\((\\d{3})\\)", 1] } },
-{ "var": "clean",     "type": "string", "=": { "regexReplace": ["$text", "\\s+", " "] } }
-```
-
-**Regex flavor (decided):** patterns use **ECMAScript regular expression syntax** (as defined by the ECMA-262 specification): character classes, quantifiers, capture groups, alternation, anchors, lookarounds. Implementations on platforms without a native ECMAScript-compatible engine must emulate this syntax or document deviations explicitly.
-
----
-
-### Type Conversion Functions
-
-The Data Source Literal `transform` values are also available as ordinary functions, usable in any expression: `toString`, `toInt`, `toDecimal`, `toBoolean`, `toDate`, `toDatetime`. Each takes one Argument and returns the converted value. A conversion that cannot be performed (e.g. `toInt` of `"abc"`) is a runtime error — no silent fallback (see Type Coercion Rules).
-
-```json
-{ "var": "port_num", "type": "integer", "=": { "toInt": "$port_string" } }
-```
-
----
-
-### Loop Control
-
-**`break`** — exits the nearest enclosing `forEach` or `while` immediately. **`continue`** — skips to the next iteration of the nearest enclosing loop. Both are blocks with a literal `true` value; using either outside a loop `do` block is a compile-time error.
-
-```json
-{
-  "forEach": "$records",
-  "as": "rec",
-  "do": [
-    { "if": { "isNull": "$rec" },        "then": [ { "continue": true } ] },
-    { "if": { ">": ["$processed", 100] }, "then": [ { "break": true } ] },
-    { "$processed": { "++": "$processed" } }
-  ]
-}
-```
-
-**`max_iterations`** — optional `while` field bounding the number of iterations. Exceeding it is a runtime error (`MAX_ITERATIONS_EXCEEDED`). Engines may additionally enforce an implementation-defined global cap to guarantee termination of hostile or buggy rules.
-
-```json
-{
-  "while": { "<": ["$count", "$target"] },
-  "max_iterations": 10000,
-  "do": [ { "$count": { "++": "$count" } } ]
-}
-```
-
----
-
 ### S3 Object Storage
 
 `s3` is a third `remote` protocol of the FILE access type (and FILE Action), covering S3 and S3-compatible object stores.
@@ -2046,42 +1869,6 @@ The Data Source Literal `transform` values are also available as ordinary functi
 ```
 
 `mode: "append"` is not supported for `s3` in FILE Actions (objects are immutable); it is a compile-time error.
-
----
-
-### XML Sources and XPath Extraction
-
-Data Sources of `type: "XML"` are queried with `xpath` instead of `jsonpath`. The `extract` object takes a single `xpath` expression string — same single-path rule as `jsonpath`. `aggregate` and `transform` apply unchanged.
-
-```json
-{
-  "source": "cda_doc",
-  "type": "XML",
-  "access": {
-    "type": "http",
-    "url": "https://ehr.example.com/documents/$doc_id",
-    "method": "GET",
-    "headers": { "Accept": "application/xml" }
-  }
-}
-```
-
-```json
-{
-  "var": "gender",
-  "type": "string",
-  "=": {
-    "source": "@cda_doc",
-    "extract": {
-      "xpath": "//patient/administrativeGenderCode/@code"
-    },
-    "aggregate": "first",
-    "transform": "toLower"
-  }
-}
-```
-
-Using `jsonpath` against an XML source (or `xpath` against a JSON source) is a compile-time error. The reference implementation also parses HTML documents into a DOM queryable with `xpath`; an `HTML` source type is a candidate follow-up.
 
 ---
 
@@ -2135,7 +1922,7 @@ Retries apply only to transport-level failures and, for HTTP, to `5xx` responses
 
 ### Access Type Libraries
 
-**Decided:** there is no "custom/extension access type" concept and no reserved namespace. Access types work like procedures: there are **native** ones (`http`, `db`, `file`) and there are **library** ones — declared in the same Criterion syntax, not in engine SDK code. Type names are plain strings; a library access type may become native in a later spec version without rules changing shape.
+There is no "custom/extension access type" concept and no reserved namespace. Access types work like procedures: there are **native** ones (`http`, `db`, `file`) and there are **library** ones — declared in the same Criterion syntax, not in engine SDK code. Type names are plain strings; a library access type may become native in a later spec version without rules changing shape.
 
 #### Concept
 
@@ -2185,3 +1972,238 @@ Mirroring local `procedures`, a document may also declare private access types i
 Library definitions (access types, and reusable procedures alike) live in libraries that editors let rule authors select from. When a rule is exported for an engine to execute, **all its dependencies are bundled with it** — including every library definition it references. A rule package is therefore self-contained: the engine needs no out-of-band plugin installation to run it.
 
 Because library types expand to native configurations, compile-time validation is always available — there is no schema-less deferred-validation case.
+
+---
+
+## Criterion Data Types
+
+Every variable and function result in Criterion has one of the following types. The type determines what values a variable can hold and what operations are valid on it.
+
+| Type | Description | JSON literal example |
+|---|---|---|
+| `boolean` | A truth value | `true` or `false` |
+| `integer` | A whole number, positive or negative | `42`, `-7` |
+| `decimal` | A number with a decimal part, represented with exact precision | `3.14`, `-0.5` |
+| `string` | A sequence of characters | `"hello"` |
+| `date` | A calendar date, encoded as an ISO 8601 string | `"2024-01-15"` |
+| `datetime` | A date and time with timezone, encoded as ISO 8601 | `"2024-01-15T10:30:00Z"` |
+| `array` | An ordered collection of values of the same type | `[1, 2, 3]` |
+| `object` | An untyped key-value map | `{"key": "value"}` |
+
+Declaration examples:
+
+```json
+{ "var": "active",     "type": "boolean"  }
+{ "var": "age",        "type": "integer"  }
+{ "var": "ratio",      "type": "decimal"  }
+{ "var": "name",       "type": "string"   }
+{ "var": "dob",        "type": "date"     }
+{ "var": "created_at", "type": "datetime" }
+{ "var": "scores",     "type": "array",   "items": "integer" }
+{ "var": "payload",    "type": "object"   }
+```
+
+Arrays require an `items` field that specifies the type of each element. The `object` type is schema-less and can hold any key-value structure.
+
+---
+
+## Type System
+
+Criterion is strongly typed. Every variable, every function input, and every block condition has a declared or inferred type. **All type checking is performed at rule compilation time.** A rule that contains a type mismatch anywhere in its logic must be rejected before execution begins — it must never be partially executed and then fail at runtime due to a type error.
+
+The type requirements for each construct are:
+
+| Construct | Type requirement |
+|---|---|
+| `if` condition | `boolean` |
+| `while` condition | `boolean` |
+| `&&`, `\|\|`, `!`, `xor` inputs | `boolean` |
+| `<`, `>`, `==`, `!=`, `<=`, `>=` inputs | same type, or numeric-compatible (`integer` and `decimal`) |
+| `+`, `-`, `*`, `/`, `%`, `++`, `--` inputs | `integer` or `decimal` |
+| `%`, `++`, `--` inputs | `integer` only |
+| String function inputs | `string` |
+| `forEach` target | `array`; `as` binding inherits the `items` type |
+| `return` value | must match the `output` type declared on the rule, if present |
+
+When a variable reference is used as input to any of these constructs, the compiler resolves its declared type and checks it against the requirement. A mismatch is reported as a compile-time error identifying the construct, the expected type, and the actual type.
+
+**Example — `if` condition must be `boolean`:**
+
+```json
+{ "var": "score", "type": "integer" }
+```
+
+```json
+{
+  "if": "$score",
+  "then": [{ "return": true }]
+}
+```
+
+`ERROR: type mismatch — 'if' condition must be 'boolean', got 'integer'`
+
+**Example — logical operator inputs must be `boolean`:**
+
+```json
+{ "var": "age",    "type": "integer" }
+{ "var": "active", "type": "boolean" }
+```
+
+```json
+{ "&&": ["$age", "$active"] }
+```
+
+`ERROR: type mismatch — '&&' expects 'boolean' operands, got 'integer' for first operand`
+
+**Example — arithmetic inputs must be numeric:**
+
+```json
+{ "var": "name", "type": "string" }
+```
+
+```json
+{ "+": ["$name", 1] }
+```
+
+`ERROR: type mismatch — '+' expects numeric operands, got 'string'`
+
+---
+
+### Type Coercion Rules
+
+**Permissive widening.** Lossless conversions are applied implicitly; lossy conversions are never implicit — they require an explicit conversion function or extraction `transform`.
+
+Implicit (lossless) conversions:
+
+| From | To | Where |
+|---|---|---|
+| `integer` | `decimal` | assignments, function arguments, comparisons, mixed arithmetic |
+| `boolean`, `integer`, `decimal`, `date`, `datetime` | `string` | `concat` arguments only — each value is converted as by `toString` |
+
+Everything outside this table is a type mismatch. Lossy conversions (`decimal`→`integer`, `string`→number, `datetime`→`date`, …) must be written explicitly (`toInt`, `toDecimal`, `formatDate`, …). When the offending types are statically known the mismatch is a compile-time error; when the value originates from dynamic data (extraction, object `get`) it surfaces as a runtime `CONVERSION_ERROR`.
+
+```json
+{ "var": "ratio", "type": "decimal", "=": "$count" }
+```
+Valid — `$count` is `integer`, widened on assignment.
+
+```json
+{ "concat": ["total: ", "$count"] }
+```
+Valid — `$count` converted to string inside `concat`.
+
+```json
+{ "var": "age", "type": "integer", "=": 3.14 }
+```
+`ERROR: type mismatch — cannot assign 'decimal' to 'integer' (no implicit narrowing; use toInt)` — never silently truncated to `3`.
+
+---
+
+### Null / Missing Value Handling
+
+Criterion has a **native `null` value**. It is assignable to any variable regardless of declared type, and any function, procedure, or rule may produce it as a result.
+
+**Producers of `null`:**
+
+- The JSON literal `null` in an assignment or dec-assign: `{ "$x": null }`.
+- An extraction (Data Source Literal) with no match — unless a `default` is specified.
+- `regexExtract` with no match.
+- `get` on a missing object key (use `has` to pre-check).
+- A `call` whose callee returns `null`.
+
+**Operating on `null`:** `isNull` is the only construct that accepts a possibly-null value; it returns `true`/`false` and is the canonical test. Every other operation — arithmetic, comparison (including `==`), logic, string and collection functions — produces a runtime error (`NULL_VALUE`) when an operand is `null`. Testing null via `{ "==": ["$x", null] }` is not supported; use `isNull`.
+
+**Inputs are non-nullable by default.** A caller may not pass `null` for a regular input — doing so is rejected with the same structured-error mechanism as a missing required input (`code: "NULL_INPUT"`). For expressiveness, an input may be explicitly marked nullable with the `optional` flag:
+
+```json
+{ "var": "middle_name", "type": "string", "optional": true }
+```
+
+Semantics of the three input modes:
+
+| Declaration | Caller omits it | Caller passes `null` |
+|---|---|---|
+| `{ "var": "x", "type": "t" }` | error `MISSING_REQUIRED_INPUT` | error `NULL_INPUT` |
+| `{ "var": "x", "type": "t", "default": v }` | value is `v` | error `NULL_INPUT` |
+| `{ "var": "x", "type": "t", "optional": true }` | value is `null` | value is `null` |
+
+`optional` and `default` may be combined: omitted → `default`, explicit `null` → `null`. The `optional` flag applies equally to rule inputs and local procedure inputs. Logic receiving an `optional` input is expected to guard it with `isNull` before use.
+
+**`default` field on Data Source Literal:**
+
+```json
+{
+  "$age": {
+    "source": "@patient",
+    "extract": { "jsonpath": "$.age" },
+    "aggregate": "first",
+    "transform": "toInt",
+    "default": 0
+  }
+}
+```
+
+**`isNull` function:**
+
+```json
+{
+  "if": { "isNull": "$age" },
+  "then": [{ "return": false }],
+  "else": [{ "return": { ">=": ["$age", 18] } }]
+}
+```
+
+---
+
+## Error Handling
+
+Error handling is an **engine-internal** concern, not a user-facing language feature. There is no `try`/`catch` construct and no error-typed values in rule logic. The engine checks for errors and performs its own internal exception handling at every step; when a runtime failure occurs, rule execution stops and a structured error object is returned to the caller. Implementors handle it at the host level.
+
+Error object shape:
+
+```json
+{
+  "error": {
+    "code": "DATA_SOURCE_UNAVAILABLE",
+    "message": "HTTP GET to patient endpoint returned 503",
+    "source": "patient"
+  }
+}
+```
+
+Defined error codes (extensible by implementations, which must document additions):
+
+| Code | Produced by |
+|---|---|
+| `MISSING_REQUIRED_INPUT` | Required input not provided (before execution) |
+| `NULL_INPUT` | `null` passed for a non-`optional` input (before execution) |
+| `NULL_VALUE` | Operation on a `null` operand |
+| `DATA_SOURCE_UNAVAILABLE` | Data source fetch failed (after retries, if configured) |
+| `ACTION_FAILED` | Action execution failed (after retries, if configured) |
+| `CONVERSION_ERROR` | Failed type conversion (`toInt` of `"abc"`, unparsable date, …) |
+| `MAX_ITERATIONS_EXCEEDED` | `while` exceeded its `max_iterations` or the engine's global cap |
+| `SECRET_NOT_FOUND` | Unresolvable secret reference |
+| `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
+
+Resilience belongs in configuration, not control flow: use `retry`/`timeout` on access types for transient failures, extraction `default` for missing data, and validation logic (`isNull`, `matches`, `has`) to skip bad records before performing a failable operation.
+
+---
+
+## Variable Naming Rules
+
+Rules for valid variable names:
+
+- Pattern: `[a-zA-Z_][a-zA-Z0-9_]*`
+- Case-sensitive: `myVar` and `MyVar` are distinct variables
+- Maximum length: 64 characters
+- The `$` prefix is a reference marker, not part of the name itself
+
+Valid: `age`, `patient_id`, `isActive`, `_temp`, `x1`
+
+Invalid: `1count` (starts with digit), `my-var` (hyphen not allowed), `my var` (space not allowed)
+
+---
+
+## Future Features
+
+Recorded for later versions (see `REQUIREMENTS.md` for detail): message broker connectors and trigger libraries (Kafka, AMQP, MQTT), streaming/pagination for large sources, scheduled (cron) triggers, TCP/UDP outbound send, an `HTML` source type over the XPath extractor, custom function libraries, parallel execution, and transactional/idempotency guarantees for actions.

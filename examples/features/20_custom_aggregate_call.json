@@ -1,0 +1,118 @@
+{
+  "name": "Reading Spread",
+  "id": "features-custom-aggregate-call-v1",
+  "version": "1.0.0",
+  "description": "Custom aggregate via procedure call: the extraction matches are passed as the array argument to a local many-to-one procedure (one array input, scalar output)",
+  "output": {
+    "type": "decimal"
+  },
+  "procedures": [
+    {
+      "name": "range_spread",
+      "input": [
+        {
+          "var": "values",
+          "type": "array",
+          "items": "decimal"
+        }
+      ],
+      "output": {
+        "type": "decimal"
+      },
+      "logic": [
+        {
+          "var": "lo",
+          "type": "decimal"
+        },
+        {
+          "var": "hi",
+          "type": "decimal"
+        },
+        {
+          "$lo": {
+            "get": [
+              "$values",
+              0
+            ]
+          }
+        },
+        {
+          "$hi": {
+            "get": [
+              "$values",
+              0
+            ]
+          }
+        },
+        {
+          "forEach": "$values",
+          "as": "v",
+          "do": [
+            {
+              "if": {
+                "<": [
+                  "$v",
+                  "$lo"
+                ]
+              },
+              "then": [
+                {
+                  "$lo": "$v"
+                }
+              ]
+            },
+            {
+              "if": {
+                ">": [
+                  "$v",
+                  "$hi"
+                ]
+              },
+              "then": [
+                {
+                  "$hi": "$v"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "return": {
+            "-": [
+              "$hi",
+              "$lo"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "source": "readings",
+      "type": "JSON",
+      "access": {
+        "type": "file",
+        "path": "/data/sensors/readings.json",
+        "format": "json"
+      }
+    },
+    {
+      "var": "spread",
+      "type": "decimal",
+      "=": {
+        "source": "@readings",
+        "extract": {
+          "jsonpath": "$.readings[*].value"
+        },
+        "aggregate": {
+          "call": "range_spread"
+        },
+        "transform": "noop"
+      }
+    },
+    {
+      "return": "$spread"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Spec Clause Coverage Matrix
 
-Maps every clause of the specification (`../README.md`) to at least one example that exercises it. Paths are relative to `examples/`. Clauses that are open decisions, engine behaviours (errors), or discussion-only have no example by design and are listed in the last section.
+Maps every clause of the specification (`../README.md`) to at least one example that exercises it. Paths are relative to `examples/`. Clauses that are engine behaviours (errors) or negative cases have no example by design and are listed in the last section.
 
 ## Top-Level Rule Fields
 
@@ -97,7 +97,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `integer` | basic/01_arithmetic.json |
 | `decimal` | basic/01_arithmetic.json, basic/04_comparison.json |
 | `string` | basic/02_strings.json |
-| `date` | basic/11_years_ago_custom_fn.json, real_world/16_clinical_trial_eligibility.json |
+| `date` | basic/11_years_ago.json, real_world/16_clinical_trial_eligibility.json |
 | `datetime` | basic/16_datetime_comparison.json |
 | `array` with `items` | control_flow/06_foreach.json, data_sources/21_aggregates_and_transforms.json |
 | `object` | data_sources/11_db_named_connection.json |
@@ -106,7 +106,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 
 | Clause | Example |
 |---|---|
-| `jsonpath` — single path string (decided; arrays are a compile error) | data_sources/08_http_get_bearer.json (and most) |
+| `jsonpath` — single path string (arrays are a compile error) | data_sources/08_http_get_bearer.json (and most) |
 | `aggregate: first` | data_sources/08_http_get_bearer.json |
 | `aggregate: last` | data_sources/21_aggregates_and_transforms.json |
 | `aggregate: all` | data_sources/21_aggregates_and_transforms.json |
@@ -123,49 +123,49 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `transform: toLower` | data_sources/21_aggregates_and_transforms.json |
 | `transform: toUpper` | data_sources/21_aggregates_and_transforms.json |
 
-## Candidate Features
+## Promoted v1 Features (former candidates)
 
 | Clause | Example |
 |---|---|
-| HTTP Action — `POST` with `result` | candidate/01_action_http_post.json |
-| HTTP Action — `PUT`, `PATCH`, `DELETE` | candidate/02_action_http_put_delete.json |
+| HTTP Action — `POST` with `result` | features/01_action_http_post.json |
+| HTTP Action — `PUT`, `PATCH`, `DELETE` | features/02_action_http_put_delete.json |
 | HTTP Action — `auth`, `timeout`, `retry` | real_world/19_integration_trigger_call_action.json |
-| DB Action — `insert` | candidate/03_action_db_insert.json, real_world/17_etl_sftp_csv_to_db.json |
-| FILE Action — `write` with `result` | candidate/16_file_action_write.json |
-| FILE Action — `append`, `csv` format | candidate/16_file_action_write.json |
-| Action Result Binding (`result` fields) | candidate/16_file_action_write.json (`bytes_written`) |
-| `isNull` | candidate/04_isnull_extraction_default.json, candidate/12_regex_functions.json |
-| Extraction `default` | candidate/04_isnull_extraction_default.json |
-| `optional` (nullable) input flag | candidate/04_isnull_extraction_default.json |
-| `null` literal assignment | candidate/23_null_assignment_optional_default.json |
-| `optional` combined with `default` | candidate/23_null_assignment_optional_default.json |
-| Widening: `integer`→`decimal` (assignment, arguments, comparison) | candidate/22_permissive_widening.json |
-| Widening: scalars→`string` in `concat` | candidate/22_permissive_widening.json |
-| Switch-Case (`==`, `in` cases, `default`) | candidate/19_switch_case.json |
+| DB Action — `insert` | features/03_action_db_insert.json, real_world/17_etl_sftp_csv_to_db.json |
+| FILE Action — `write` with `result` | features/16_file_action_write.json |
+| FILE Action — `append`, `csv` format | features/16_file_action_write.json |
+| Action Result Binding (`result` fields) | features/16_file_action_write.json (`bytes_written`) |
+| `isNull` | features/04_isnull_extraction_default.json, features/12_regex_functions.json |
+| Extraction `default` | features/04_isnull_extraction_default.json |
+| `optional` (nullable) input flag | features/04_isnull_extraction_default.json |
+| `null` literal assignment | features/23_null_assignment_optional_default.json |
+| `optional` combined with `default` | features/23_null_assignment_optional_default.json |
+| Widening: `integer`→`decimal` (assignment, arguments, comparison) | features/22_permissive_widening.json |
+| Widening: scalars→`string` in `concat` | features/22_permissive_widening.json |
+| Switch-Case (`==`, `in` cases, `default`) | features/19_switch_case.json |
 | `aggregate: avg` | data_sources/21_aggregates_and_transforms.json |
-| Custom aggregate via `call` | candidate/20_custom_aggregate_call.json |
-| Access Type Library (`access_type` definition + use) | candidate/21_access_type_library.json |
-| Variable scope (block-local declarations) | candidate/03_action_db_insert.json (`then`/`else` assignments), control_flow/05_if_else.json |
-| `procedures` array (local helpers) | candidate/05_procedures_call.json |
-| `call` — expression (dec-assign, Return Block) | candidate/05_procedures_call.json |
+| Custom aggregate via `call` | features/20_custom_aggregate_call.json |
+| Access Type Library (`access_type` definition + use) | features/21_access_type_library.json |
+| Variable scope (block-local declarations) | features/03_action_db_insert.json (`then`/`else` assignments), control_flow/05_if_else.json |
+| `procedures` array (local helpers) | features/05_procedures_call.json |
+| `call` — expression (dec-assign, Return Block) | features/05_procedures_call.json |
 | `call` — registry target by `id` | real_world/19_integration_trigger_call_action.json |
 | `call` — standalone block | real_world/19_integration_trigger_call_action.json |
-| `trigger` — `http_listener` (path, method, `meta`) | candidate/06_trigger_http_listener.json |
-| `trigger` — `tcp_listener` (`framing: line`) | candidate/07_trigger_tcp_listener.json |
-| `trigger` — `udp_listener` | candidate/08_trigger_udp_listener.json |
-| `object` constructor | candidate/09_object_array_construction.json |
-| `array` constructor | candidate/09_object_array_construction.json |
-| `size`, `get`, `set`, `merge`, `keys`, `has`, `in`, `indexOf`, `append`, `slice`, `sort`, `distinct`, `join`, `split`, array `concat` | candidate/10_collection_functions.json |
-| `now`, `today`, `parseDate`, `parseDatetime`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` | candidate/11_date_functions.json |
-| `matches`, `regexExtract` (group), `regexReplace` | candidate/12_regex_functions.json |
-| Conversion functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`, `toDatetime`) | candidate/13_conversion_functions.json |
+| `trigger` — `http_listener` (path, method, `meta`) | features/06_trigger_http_listener.json |
+| `trigger` — `tcp_listener` (`framing: line`) | features/07_trigger_tcp_listener.json |
+| `trigger` — `udp_listener` | features/08_trigger_udp_listener.json |
+| `object` constructor | features/09_object_array_construction.json |
+| `array` constructor | features/09_object_array_construction.json |
+| `size`, `get`, `set`, `merge`, `keys`, `has`, `in`, `indexOf`, `append`, `slice`, `sort`, `distinct`, `join`, `split`, array `concat` | features/10_collection_functions.json |
+| `now`, `today`, `parseDate`, `parseDatetime`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` | features/11_date_functions.json |
+| `matches`, `regexExtract` (group), `regexReplace` | features/12_regex_functions.json |
+| Conversion functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`, `toDatetime`) | features/13_conversion_functions.json |
 | `transform: toDate` | real_world/18_mapping_fhir_to_flat.json |
-| `break`, `continue` | candidate/14_loop_control.json |
-| `while` `max_iterations` | candidate/14_loop_control.json |
-| S3 `remote` protocol (bucket, region, prefix, filter) | candidate/15_s3_source.json |
-| XML source + `xpath` extraction (single path) | candidate/17_xml_xpath.json |
-| Secret references (`{ "secret": ... }`) | candidate/18_secrets_timeout_retry.json, candidate/15_s3_source.json |
-| `timeout` / `retry` on access | candidate/18_secrets_timeout_retry.json |
+| `break`, `continue` | features/14_loop_control.json |
+| `while` `max_iterations` | features/14_loop_control.json |
+| S3 `remote` protocol (bucket, region, prefix, filter) | features/15_s3_source.json |
+| XML source + `xpath` extraction (single path) | features/17_xml_xpath.json |
+| Secret references (`{ "secret": ... }`) | features/18_secrets_timeout_retry.json, features/15_s3_source.json |
+| `timeout` / `retry` on access | features/18_secrets_timeout_retry.json |
 
 ## End-to-End Use Case Examples
 
@@ -183,6 +183,6 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | Compile-time type mismatch errors | negative cases; a rule exhibiting them is invalid by definition |
 | Else-If | decided: no elseif — nested if canonical (control_flow/05, cds/*); switch for value dispatch |
 | Error handling | decided: engine-internal, no user-facing construct — nothing to exemplify |
-| Type coercion — lossy/negative cases | invalid rules by definition; positive widening cases covered by candidate/22_permissive_widening.json |
+| Type coercion — lossy/negative cases | invalid rules by definition; positive widening cases covered by features/22_permissive_widening.json |
 | Variable naming rules | constraint on identifiers, exercised implicitly by every example |
 | `yearsAgo` (basic/11) | custom function, not yet in spec — flagged in the example's description |

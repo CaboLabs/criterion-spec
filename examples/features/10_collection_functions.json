@@ -1,8 +1,8 @@
 {
   "name": "Collection Functions Showcase",
-  "id": "candidate-collection-functions-v1",
+  "id": "features-collection-functions-v1",
   "version": "1.0.0",
-  "description": "Exercises every collection function: size, get, set, merge, keys, has, in, indexOf, append, slice, sort, distinct, join, split, and array concat. NOTE: Collection Functions are a Candidate Feature",
+  "description": "Exercises every collection function: size, get, set, merge, keys, has, in, indexOf, append, slice, sort, distinct, join, split, and array concat",
   "input": [
     {
       "var": "csv_line",

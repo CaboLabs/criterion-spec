@@ -1,8 +1,8 @@
 {
   "name": "Age Eligibility With Missing Data",
-  "id": "candidate-isnull-extraction-default-v1",
+  "id": "features-isnull-extraction-default-v1",
   "version": "1.0.0",
-  "description": "Demonstrates null handling: an extraction 'default' value when the jsonpath yields no match, an optional (nullable) input, and the isNull function guarding possibly-null values. NOTE: Null / Missing Value Handling is a Candidate Feature",
+  "description": "Demonstrates null handling: an extraction 'default' value when the jsonpath yields no match, an optional (nullable) input, and the isNull function guarding possibly-null values",
   "input": [
     {
       "var": "patient_id",

@@ -1,8 +1,8 @@
 {
   "name": "Order Total With Tax And Discount",
-  "id": "candidate-procedures-call-v1",
+  "id": "features-procedures-call-v1",
   "version": "1.0.0",
-  "description": "Local procedures with the unified rule=procedure model: two private helpers declared in the top-level procedures array, invoked via call expressions in a dec-assign and in a Return Block. NOTE: Procedures and Rule Composition is a Candidate Feature",
+  "description": "Local procedures with the unified rule=procedure model: two private helpers declared in the top-level procedures array, invoked via call expressions in a dec-assign and in a Return Block",
   "input": [
     {
       "var": "subtotal",

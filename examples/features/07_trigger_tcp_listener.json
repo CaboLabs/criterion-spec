@@ -1,8 +1,8 @@
 {
   "name": "Pipe-Delimited Feed Listener",
-  "id": "candidate-trigger-tcp-listener-v1",
+  "id": "features-trigger-tcp-listener-v1",
   "version": "1.0.0",
-  "description": "Engine-hosted TCP listener with line framing: each newline-terminated line received on port 6000 invokes the rule once as a text message. The return value is discarded for TCP triggers. NOTE: Triggers are a Candidate Feature",
+  "description": "Engine-hosted TCP listener with line framing: each newline-terminated line received on port 6000 invokes the rule once as a text message. The return value is discarded for TCP triggers",
   "trigger": {
     "type": "tcp_listener",
     "port": 6000,

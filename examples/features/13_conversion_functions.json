@@ -1,8 +1,8 @@
 {
   "name": "Conversion Functions Showcase",
-  "id": "candidate-conversion-functions-v1",
+  "id": "features-conversion-functions-v1",
   "version": "1.0.0",
-  "description": "Type conversion functions used in ordinary expressions (not as extraction transforms): toInt, toDecimal, toString, toBoolean, toDate, toDatetime. NOTE: Type Conversion Functions are a Candidate Feature",
+  "description": "Type conversion functions used in ordinary expressions (not as extraction transforms): toInt, toDecimal, toString, toBoolean, toDate, toDatetime",
   "input": [
     {
       "var": "port_text",

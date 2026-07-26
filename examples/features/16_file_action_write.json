@@ -1,8 +1,8 @@
 {
   "name": "Report Writer",
-  "id": "candidate-file-action-write-v1",
+  "id": "features-file-action-write-v1",
   "version": "1.0.0",
-  "description": "FILE Actions: writes a JSON report with in-path variable substitution and result binding, then appends a CSV audit line. NOTE: FILE Actions are a Candidate Feature",
+  "description": "FILE Actions: writes a JSON report with in-path variable substitution and result binding, then appends a CSV audit line",
   "input": [
     {
       "var": "records",

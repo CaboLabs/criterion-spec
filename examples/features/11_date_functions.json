@@ -1,8 +1,8 @@
 {
   "name": "Date Functions Showcase",
-  "id": "candidate-date-functions-v1",
+  "id": "features-date-functions-v1",
   "version": "1.0.0",
-  "description": "Exercises every date/time function: now, today, parseDate, parseDatetime, formatDate, dateAdd, dateDiff and yearsAgo. NOTE: Date and Time Functions are a Candidate Feature",
+  "description": "Exercises every date/time function: now, today, parseDate, parseDatetime, formatDate, dateAdd, dateDiff and yearsAgo",
   "input": [
     {
       "var": "birth_date_text",

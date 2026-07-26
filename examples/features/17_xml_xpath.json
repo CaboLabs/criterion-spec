@@ -1,8 +1,8 @@
 {
   "name": "CDA Gender Extraction",
-  "id": "candidate-xml-xpath-v1",
+  "id": "features-xml-xpath-v1",
   "version": "1.0.0",
-  "description": "XML Data Source queried with a single xpath extraction expression and a transform. NOTE: XML Sources and XPath Extraction are a Candidate Feature",
+  "description": "XML Data Source queried with a single xpath extraction expression and a transform",
   "input": [
     {
       "var": "doc_id",

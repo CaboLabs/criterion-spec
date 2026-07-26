@@ -1,8 +1,8 @@
 {
   "name": "Replace Then Expire Session",
-  "id": "candidate-action-http-put-delete-v1",
+  "id": "features-action-http-put-delete-v1",
   "version": "1.0.0",
-  "description": "Updates a remote resource with PUT, archives it with PATCH, then deletes a session with DELETE using in-URL variable substitution. NOTE: Action Blocks are a Candidate Feature — this example follows the HTTP Action syntax proposed in the spec's Candidate Features section",
+  "description": "Updates a remote resource with PUT, archives it with PATCH, then deletes a session with DELETE using in-URL variable substitution",
   "input": [
     {
       "var": "resource_id",

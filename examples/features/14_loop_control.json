@@ -1,8 +1,8 @@
 {
   "name": "Bounded Batch Processing",
-  "id": "candidate-loop-control-v1",
+  "id": "features-loop-control-v1",
   "version": "1.0.0",
-  "description": "Loop control: continue to skip empty records, break to stop at a processing cap, and a while loop bounded by max_iterations. NOTE: Loop Control is a Candidate Feature",
+  "description": "Loop control: continue to skip empty records, break to stop at a processing cap, and a while loop bounded by max_iterations",
   "input": [
     {
       "var": "records",

@@ -1,8 +1,8 @@
 {
   "name": "Data Lake Export Count",
-  "id": "candidate-s3-source-v1",
+  "id": "features-s3-source-v1",
   "version": "1.0.0",
-  "description": "Reads all JSON objects under an S3 prefix using secret references for credentials and counts the exported records. NOTE: S3 Object Storage and Secret References are Candidate Features",
+  "description": "Reads all JSON objects under an S3 prefix using secret references for credentials and counts the exported records",
   "output": {
     "type": "integer"
   },
