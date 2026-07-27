@@ -59,7 +59,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R17 | HTTP source: methods, auth (basic/bearer/api_key), headers, params, body, in-URL variables | MVP | specified |
 | R18 | DB source: named + inline connections, parameterised queries | MVP | specified (promoted to core 2026-07-26) |
-| R19 | File source: local path/glob, FTP/SFTP; formats json, csv, xlsx | MVP | specified (promoted to core 2026-07-26) |
+| R19 | File source: local path/glob, FTP/SFTP; formats json, csv, xlsx; `min_age` age guard against files still being written | MVP | implemented for local json/csv incl. `min_age`; FTP/SFTP and xlsx pending |
 | R20 | S3 (object storage) as `remote` protocol of `file`: bucket, region, key or prefix + filter, credentials | MVP | specified (promoted to core 2026-07-26) |
 | R21 | XML sources with `xpath` extraction (XPathExtractor already in prototype) | MVP | specified (promoted to core 2026-07-26) |
 | R22 | Pagination / large-source streaming semantics | later | missing |
@@ -70,7 +70,8 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R23 | HTTP action: POST/PUT/PATCH/DELETE, same auth/header model as source | MVP | specified (promoted to core 2026-07-26) |
 | R24 | DB action: insert/update/delete, parameterised, named or inline connection | MVP | specified (promoted to core 2026-07-26) |
-| R25 | File action: write/append local, FTP/SFTP/S3; formats json, csv | MVP | specified (promoted to core 2026-07-26) |
+| R25 | File action: write/append local, FTP/SFTP/S3; formats json, csv | MVP | implemented for local write/append |
+| R25b | File action disposal: `move` and `delete` of a file that has been read, with `path`/`target` accepting expressions so a polled file's path can be passed through | MVP | implemented |
 | R26 | Action result binding (status/response into a variable) | MVP | specified (promoted; per-action result shapes defined) |
 | R27 | TCP/UDP send | later | missing |
 
@@ -80,7 +81,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R28 | Top-level `trigger` section: `http_listener` (path, method, port), `tcp_listener`, `udp_listener` (port, framing, format); received message bound to a declared input | MVP | specified (promoted to core 2026-07-26) |
 | R29 | Trigger response contract for `http_listener`: rule return value becomes HTTP response | MVP | specified (promoted to core 2026-07-26) |
-| R30 | Scheduled trigger (cron) | later | missing |
+| R30 | Scheduled trigger (cron or interval), with an optional `source` polled on each tick: file reader with `filter`, `min_age`, `sort`, `max_files`, `individual`/`batch` processing, engine-side `on_error` disposal, one session per item or per tick, no overlapping runs (USER DECISION 2026-07-27 — cron and reader are separate and composable, so the same schedule will drive db/ftp readers; disposal after a successful read is an explicit FILE Action, since a Data Source Block must not modify state) | MVP | implemented for the `file` source (`ScheduledTriggerListener`, `CronExpression`); db/remote sources pending |
 | R31 | Broker consumers (Kafka/AMQP/MQTT) as trigger libraries (same library mechanism as access types) | later | missing |
 
 ### 3.6 Robustness, Security, Operations

@@ -1,0 +1,107 @@
+{
+  "name": "Lab Feed Intake",
+  "id": "features-scheduled-file-reader-v1",
+  "version": "1.0.0",
+  "description": "Scheduled trigger as a file reader: every five minutes the engine lists /data/in for *.json files at least 30 seconds old, runs this rule once per file (individual processing) and binds the parsed content plus the file metadata. The rule disposes of the file it consumed with a FILE Action move, while files whose execution failed are moved to the error folder by the engine's on_error policy",
+  "trigger": {
+    "type": "scheduled",
+    "cron": "0 */5 * * * *",
+    "deployment": "on_load",
+    "format": "json",
+    "bind": "message",
+    "meta": "file_info",
+    "source": {
+      "access": {
+        "type": "file",
+        "path": "/data/in",
+        "filter": "*.json",
+        "min_age": 30
+      },
+      "processing": "individual",
+      "sort": "modified",
+      "max_files": 100,
+      "on_error": {
+        "action": "move",
+        "target": "/data/error"
+      }
+    }
+  },
+  "input": [
+    {
+      "var": "message",
+      "type": "object"
+    },
+    {
+      "var": "file_info",
+      "type": "object",
+      "default": {}
+    }
+  ],
+  "output": {
+    "type": "string"
+  },
+  "logic": [
+    {
+      "var": "code",
+      "type": "string",
+      "=": {
+        "get": [
+          "$message",
+          "code"
+        ]
+      }
+    },
+    {
+      "action": "file",
+      "mode": "append",
+      "path": "/data/audit/intake.csv",
+      "format": "csv",
+      "content": {
+        "array": [
+          {
+            "object": {
+              "file": {
+                "get": [
+                  "$file_info",
+                  "name"
+                ]
+              },
+              "code": "$code"
+            }
+          }
+        ]
+      },
+      "csv_options": {
+        "delimiter": ",",
+        "has_header": true
+      }
+    },
+    {
+      "action": "file",
+      "mode": "move",
+      "path": {
+        "get": [
+          "$file_info",
+          "path"
+        ]
+      },
+      "target": "/data/done",
+      "result": "$disposal"
+    },
+    {
+      "return": {
+        "concat": [
+          "ACCEPTED ",
+          "$code",
+          " -> ",
+          {
+            "get": [
+              "$disposal",
+              "target"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

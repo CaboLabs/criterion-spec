@@ -153,6 +153,11 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `trigger` — `http_listener` (path, method, `meta`, `deployment`) | features/06_trigger_http_listener.json |
 | `trigger` — `tcp_listener` (`framing: line`) | features/07_trigger_tcp_listener.json |
 | `trigger` — `udp_listener` | features/08_trigger_udp_listener.json |
+| `trigger` — `scheduled` with `cron`, `individual` processing, `sort`, `max_files`, `on_error` | features/24_scheduled_file_reader.json |
+| `trigger` — `scheduled` with `interval`, `batch` processing, `deployment: manual` | features/25_scheduled_batch_and_timer.json |
+| FILE access `min_age` (age guard) | features/24_scheduled_file_reader.json, features/25_scheduled_batch_and_timer.json |
+| FILE Action — `move` (disposal after read, expression `path`) | features/24_scheduled_file_reader.json |
+| FILE Action — `delete` (disposal after read) | features/25_scheduled_batch_and_timer.json |
 | `object` constructor | features/09_object_array_construction.json |
 | `array` constructor | features/09_object_array_construction.json |
 | `size`, `get`, `set`, `merge`, `keys`, `has`, `in`, `indexOf`, `append`, `slice`, `sort`, `distinct`, `join`, `split`, array `concat` | features/10_collection_functions.json |

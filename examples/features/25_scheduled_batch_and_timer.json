@@ -1,0 +1,122 @@
+{
+  "name": "Nightly Feed Rollup",
+  "id": "features-scheduled-batch-v1",
+  "version": "1.0.0",
+  "description": "Scheduled trigger with batch processing: one session per tick receives every CSV file found as an array of { name, path, size, modified, content } items, sums their amounts, writes one rollup and deletes each consumed file. The interval form of the schedule and a manual deployment are shown here as the alternatives to cron and on_load",
+  "trigger": {
+    "type": "scheduled",
+    "interval": 3600,
+    "deployment": "manual",
+    "format": "csv",
+    "bind": "files",
+    "meta": "poll_info",
+    "source": {
+      "access": {
+        "type": "file",
+        "path": "/data/feeds",
+        "filter": "*.csv",
+        "format": "csv",
+        "csv_options": {
+          "delimiter": ",",
+          "has_header": true
+        },
+        "min_age": 60
+      },
+      "processing": "batch",
+      "sort": "name",
+      "on_error": {
+        "action": "none"
+      }
+    }
+  },
+  "input": [
+    {
+      "var": "files",
+      "type": "array",
+      "items": "object"
+    },
+    {
+      "var": "poll_info",
+      "type": "object",
+      "default": {}
+    }
+  ],
+  "output": {
+    "type": "decimal"
+  },
+  "logic": [
+    {
+      "var": "total",
+      "type": "decimal",
+      "=": 0.0
+    },
+    {
+      "forEach": "$files",
+      "as": "file",
+      "asType": "object",
+      "do": [
+        {
+          "forEach": {
+            "get": [
+              "$file",
+              "content"
+            ]
+          },
+          "as": "row",
+          "asType": "object",
+          "do": [
+            {
+              "$total": {
+                "+": [
+                  "$total",
+                  {
+                    "get": [
+                      "$row",
+                      "amount"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "action": "file",
+          "mode": "delete",
+          "path": {
+            "get": [
+              "$file",
+              "path"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "action": "file",
+      "mode": "write",
+      "path": "/data/rollup/latest.json",
+      "format": "json",
+      "content": {
+        "object": {
+          "total": "$total",
+          "files": {
+            "get": [
+              "$poll_info",
+              "count"
+            ]
+          },
+          "polled_at": {
+            "get": [
+              "$poll_info",
+              "poll_time"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "return": "$total"
+    }
+  ]
+}

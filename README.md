@@ -766,16 +766,17 @@ HTTP Actions accept the same `auth`, `headers`, `params`, in-URL variable substi
 
 ### FILE Action
 
-FILE Actions write data to the local file system or to a remote server (`ftp`, `sftp`, `s3` — the same `remote` object used by the FILE access type). Supported output formats: `json`, `csv`.
+FILE Actions write data to the local file system or to a remote server (`ftp`, `sftp`, `s3` — the same `remote` object used by the FILE access type), and dispose of files that have been read. Supported output formats: `json`, `csv`.
 
 | Field | Required | Description |
 |---|---|---|
 | `action` | yes | `"file"`. |
-| `mode` | yes | `write` (create or replace) or `append` (add to existing content). `append` is not supported for `s3` — using it is a compile-time error. |
-| `path` | yes (local) | Target file path. Accepts in-path `$variable` substitution. Mutually exclusive with `remote`. |
+| `mode` | yes | `write` (create or replace), `append` (add to existing content), `move` (relocate an existing file), or `delete` (remove an existing file). `append` is not supported for `s3` — using it is a compile-time error. |
+| `path` | yes (local) | Target file path, or the file to move or delete. A string with in-path `$variable` substitution, or any Argument yielding a string — a rule fed by a [Scheduled Trigger](#scheduled-trigger) typically passes `{"get": ["$file_info", "path"]}`. Mutually exclusive with `remote`. |
+| `target` | yes (`move`) | Destination folder, or destination file path when the file is renamed as it moves. Same forms as `path`. Only valid with `mode: "move"`. |
 | `remote` | yes (remote) | Remote connection object — same fields as the FILE access type, including the `s3` protocol. Mutually exclusive with `path`. |
-| `format` | no | `json` or `csv`. Inferred from file extension if omitted. |
-| `content` | yes | The value to write: any Argument. Objects and arrays are serialized according to `format`; strings are written as-is. |
+| `format` | no | `json` or `csv`. Inferred from file extension if omitted. Not used by `move` and `delete`. |
+| `content` | yes (`write`, `append`) | The value to write: any Argument. Objects and arrays are serialized according to `format`; strings are written as-is. Not valid for `move` and `delete`. |
 | `csv_options` | no | Same as the FILE access type: `delimiter`, `has_header`. When writing an array of objects with `has_header: true`, the object keys become the header row. |
 | `result` | no | Result binding. See [Action Result Binding](#action-result-binding). |
 
@@ -786,6 +787,7 @@ Write semantics:
 - **CSV headers on append** are written only when the target file does not exist or is empty. Appending to a file that already has content never repeats the header, so a single `append` action can both create and extend a CSV file.
 - **`mode` and `format` accept only the listed values**; any other value is a compile-time error.
 - **`bytes_written`** counts the bytes this action wrote, not the resulting file size (they differ for `append`).
+- **`move` and `delete`** operate on an existing file and are the disposal counterpart of a read — typically the last step of a rule fed by a [Scheduled Trigger](#scheduled-trigger). Missing source file: `ACTION_FAILED`. `move` creates the destination folder if needed; when `target` names an existing folder the file keeps its name, otherwise `target` is the new file path.
 
 ```json
 {
@@ -821,28 +823,33 @@ Every Action Block accepts an optional `result` field naming a variable (with th
 |---|---|
 | `http` | `status` (integer), `headers` (object), `body` (object or string) |
 | `db` | `affected_rows` (integer), `generated_id` (when the driver reports one) |
-| `file` | `path` (string), `bytes_written` (integer) |
+| `file` | `path` (string), plus `bytes_written` (integer) for `write`/`append`, `target` (string) for `move`, `deleted` (boolean) for `delete` |
 
 A failed action produces a structured error (`ACTION_FAILED`) and stops execution — see [Error Handling](#error-handling). The `result` variable is only assigned on success.
 
 ---
 
-## Triggers — Live Message Intake
+## Triggers — Message Intake
 
-A rule may declare a top-level `trigger` section. The **engine** owns the listener lifecycle: it opens the socket or HTTP endpoint, accepts messages, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening constructs inside `logic`.
+A rule may declare a top-level `trigger` section. The **engine** owns the intake lifecycle: it opens the socket or HTTP endpoint, or runs the schedule, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening or waiting constructs inside `logic`.
+
+Two families of trigger exist, differing only in what produces the message:
+
+- **listeners** (`http_listener`, `tcp_listener`, `udp_listener`) — the message arrives from a client.
+- **schedules** (`scheduled`) — the engine fires on a `cron` or `interval` and, optionally, reads a `source` whose items become the messages.
 
 The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default` (or be `optional`, which lets the engine bind `null`), since there is no caller to supply them — a triggered rule with an unbound, non-default, non-optional input is a compile-time error. A document may declare at most one `trigger`, and only at the top level: a local procedure declaring one is a compile-time error. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
 
-The `bind` input must be declared with the type the `format` produces — `object` for `json`, `string` for `text` — and the `meta` input must be declared as `object`. Both are compile-time checks, along with the existence of the named inputs.
+The `bind` input must be declared with the type the `format` produces — `object` for `json`, `string` for `text`, `array` for `csv` and for batch intake — and the `meta` input must be declared as `object`. Both are compile-time checks, along with the existence of the named inputs.
 
 | Field | Required | Description |
 |---|---|---|
-| `type` | yes | `http_listener`, `tcp_listener`, or `udp_listener`. |
-| `port` | yes | Port to listen on. |
-| `format` | no | How to parse the message before binding: `json` (default) or `text`. `json` binds an `object`; `text` binds a `string`. |
+| `type` | yes | `http_listener`, `tcp_listener`, `udp_listener`, or `scheduled`. |
+| `port` | yes (listeners) | Port to listen on. |
+| `format` | no | How to parse the message before binding: `json` (default), `text`, or `csv` (schedules only). `json` binds an `object`; `text` binds a `string`; `csv` binds an `array`. |
 | `bind` | yes | Name of the declared input that receives each message. |
-| `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
-| `deployment` | no | When the engine opens the endpoint: `on_load` (default) or `manual`. See [Rule Lifecycle and Execution Model](#rule-lifecycle-and-execution-model). |
+| `meta` | no | Name of a declared `object` input that receives intake metadata (transport metadata for listeners, file metadata for schedules). |
+| `deployment` | no | When the engine opens the endpoint or starts the schedule: `on_load` (default) or `manual`. See [Rule Lifecycle and Execution Model](#rule-lifecycle-and-execution-model). |
 
 The `meta` object carries `remote_address` (string) plus, for HTTP, `headers` and `params` — both objects of string values, with repeated values joined by commas.
 
@@ -899,6 +906,77 @@ Error bodies use the shape defined in [Error Handling](#error-handling).
 
 For TCP and UDP triggers the rule's return value is discarded by default; delivery of responses over the socket is out of scope for v1.
 
+### Scheduled Trigger
+
+**`scheduled`** fires on a schedule instead of on an incoming connection. It has two uses:
+
+- **timer** — no `source`: the rule simply runs on schedule, reading whatever it needs through its own Data Source Blocks.
+- **poller** — with a `source`: the engine reads the source on each tick and turns what it finds into messages, one rule execution per message. This is the file-reader connector pattern: watch a folder, process the files that appear, then clean them up.
+
+| Field | Required | Description |
+|---|---|---|
+| `cron` | one of | Cron expression, six fields with seconds precision: `second minute hour day-of-month month day-of-week`. Supports `*`, `*/n`, ranges (`8-17`), and lists (`1,15`). |
+| `interval` | one of | Seconds between ticks, as a shorthand for simple polling. Exactly one of `cron` and `interval` is required. |
+| `source` | no | What to read on each tick. Omit for a plain timer. |
+
+**`source` fields:**
+
+| Field | Required | Description |
+|---|---|---|
+| `access` | yes | An [External Access Type](#external-access-types) configuration — the same object a Data Source Block uses. `file` in v1; `db` and remote file protocols follow. |
+| `processing` | no | `individual` (default) — one message, and one execution, per item found; or `batch` — one message carrying all items found on this tick. |
+| `sort` | no | Order in which items are taken: `name` (default) or `modified`. |
+| `max_files` | no | Maximum items consumed per tick. The rest wait for the next one. |
+| `on_error` | no | What the engine does with an item whose execution failed: `{ "action": "none" }` (default), `{ "action": "delete" }`, or `{ "action": "move", "target": "<folder>" }`. See below. |
+
+The reader itself never modifies its source: a Data Source Block must not change state, and the polled `access` object obeys the same rule. **Cleaning up after a successful read is an explicit [FILE Action](#file-action)** in the rule's `logic` — `move` or `delete`, using the path the trigger reports in `meta`. That keeps consumption visible in the rule rather than hidden in the intake configuration.
+
+```json
+{
+  "name": "Lab Feed Intake",
+  "trigger": {
+    "type": "scheduled",
+    "cron": "0 */5 * * * *",
+    "format": "text",
+    "bind": "message",
+    "meta": "file_info",
+    "source": {
+      "access": { "type": "file", "path": "/data/in", "filter": "*.hl7", "min_age": 30 },
+      "processing": "individual",
+      "sort": "modified",
+      "max_files": 100,
+      "on_error": { "action": "move", "target": "/data/error" }
+    }
+  },
+  "input": [
+    { "var": "message",   "type": "string" },
+    { "var": "file_info", "type": "object", "default": {} }
+  ],
+  "output": { "type": "string" },
+  "logic": [
+    { "call": "ingest-observation", "args": { "raw": "$message" } },
+    { "action": "file", "mode": "move",
+      "path": { "get": ["$file_info", "path"] }, "target": "/data/done" },
+    { "return": "ok" }
+  ]
+}
+```
+
+**Message and metadata shape:**
+
+| `processing` | `bind` receives | `meta` receives |
+|---|---|---|
+| `individual` | the item's content, parsed per `format` | `{ name, path, size, modified }` for the item |
+| `batch` | an `array` of `{ name, path, size, modified, content }` | `{ count, poll_time }` |
+
+**Because execution stops at the first error and a rule cannot catch its own failure**, the success-path cleanup action in `logic` does not run when the rule fails. `on_error` covers that case at the engine level, so a file that always fails is not re-read on every tick forever. With the default `none` the item is left where it is and will be picked up again.
+
+**Overlap:** one run at a time per rule. A tick that arrives while the previous run is still processing is skipped and logged; ticks are not queued. Items being processed are claimed for the duration of the run, so the same item is never handed to two executions.
+
+**Age guard:** `min_age` on the `file` access type (see [FILE Access Type](#file-access-type)) makes the reader ignore files modified less than N seconds ago — the standard protection against reading a file another process is still writing.
+
+Scheduled triggers are compile-checked like the rest: `processing`, `sort`, `max_files` and `on_error` require a `source`; `on_error` with `move` requires a `target`; declaring both or neither of `cron` and `interval` is an error.
+
 ---
 
 ## Rule Lifecycle and Execution Model
@@ -920,16 +998,18 @@ A rule without a trigger is executed by an external request, in four phases. Eac
 
 Splitting initialization from execution means contract violations (`MISSING_REQUIRED_INPUT`, `NULL_INPUT`, type mismatches) are reported before any logic runs. Sessions are independent: each holds its own instance of the rule, so concurrent sessions of the same rule never share state.
 
-### Listener-Driven Execution
+### Trigger-Driven Execution
 
-A rule whose entry point is a listener is not executed on demand: the engine keeps its port open and runs the rule once per received message. **When** the port starts listening is declared by the trigger's `deployment` field:
+A rule whose entry point is a trigger is not executed on demand: the engine keeps its port open, or runs its schedule, and runs the rule once per received message. **When** the endpoint opens or the schedule starts is declared by the trigger's `deployment` field:
 
 - `on_load` (default) — the engine opens the endpoint as soon as the rule is loaded.
 - `manual` — the endpoint stays closed until an engine admin deploys the rule explicitly. Undeploying closes it again; unloading the rule undeploys it first.
 
-For a listener-driven rule the phases collapse: the session is **created by the arriving message**, which also supplies the bound input, so the session id is generated at execution time (it exists for the log). There is no separate initialize phase, and **completion is the response itself** — for `http_listener`, sending the HTTP response — rather than a later request for the results.
+For a trigger-driven rule the phases collapse: the session is **created by the arriving message**, which also supplies the bound input, so the session id is generated at execution time (it exists for the log). There is no separate initialize phase, and **completion is the response itself** — for `http_listener`, sending the HTTP response — rather than a later request for the results.
 
-Listeners serve clients concurrently: the HTTP and TCP listeners accept connections and handle each in its own thread, so multiple messages are processed in parallel, each in its own isolated session. UDP has no connection to establish; datagrams are received and processed fire-and-forget.
+For a [Scheduled Trigger](#scheduled-trigger) the same holds, with the tick as the source of messages: `processing: "individual"` creates **one session per item** found, `processing: "batch"` **one session per tick**, and completion is the end of the run — including the disposal action the rule performs on the item it consumed. A timer schedule (no `source`) creates one session per tick.
+
+Listeners serve clients concurrently: the HTTP and TCP listeners accept connections and handle each in its own thread, so multiple messages are processed in parallel, each in its own isolated session. UDP has no connection to establish; datagrams are received and processed fire-and-forget. Schedules are the exception: one run at a time per rule, ticks that overlap a running poll are skipped and logged, and consumed items are claimed for the duration of the run.
 
 ### Logging and Audit
 
@@ -937,9 +1017,10 @@ Every rule carries a log of its lifecycle, reviewable after the fact:
 
 - rule level events: loaded, unloaded, deployed, undeployed;
 - every session status change, with its session id and timestamp;
-- every error, whether it failed a session or was rejected before one existed (an unparsable message, an unknown path).
+- every error, whether it failed a session or was rejected before one existed (an unparsable message, an unknown path);
+- for schedules: each tick, the items it consumed, skipped ticks, and every `on_error` disposal.
 
-Listener sessions are logged the same way as on-demand ones, so a completed request remains auditable after its session is released.
+Trigger-driven sessions are logged the same way as on-demand ones, so a completed request or a processed file remains auditable after its session is released.
 
 ---
 
@@ -1693,6 +1774,7 @@ The `file` access type reads data from a local file system path or a remote file
 | `filter` | no | Glob pattern applied to file names when targeting a directory (e.g. `"*.csv"`). Ignored for single-file paths. |
 | `format` | no | Format hint: `json`, `csv`, `xlsx`. Inferred from file extension if omitted. |
 | `csv_options` | no | CSV-specific options object. Supported fields: `delimiter` (string), `has_header` (boolean). |
+| `min_age` | no | Minimum age in seconds, measured from the file's last modification. Files younger than this are ignored — the guard against reading a file another process is still writing. Applies to single files and to directory listings. |
 
 **Remote connection object fields** (FTP/SFTP):
 
