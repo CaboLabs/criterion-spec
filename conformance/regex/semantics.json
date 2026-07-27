@@ -1,0 +1,257 @@
+[
+  {
+    "name": "dollar-is-end-of-input",
+    "profile": "core",
+    "pattern": "^abc$",
+    "flags": "",
+    "input": "abc\n",
+    "expect": "no_match",
+    "why": "Java and .NET match before a trailing newline; ECMAScript does not"
+  },
+  {
+    "name": "dollar-matches-at-end",
+    "profile": "core",
+    "pattern": "^abc$",
+    "flags": "",
+    "input": "abc",
+    "expect": "match"
+  },
+  {
+    "name": "multiline-anchors",
+    "profile": "core",
+    "pattern": "^def$",
+    "flags": "m",
+    "input": "abc\ndef",
+    "expect": "match"
+  },
+  {
+    "name": "caret-is-start-of-input",
+    "profile": "core",
+    "pattern": "^def",
+    "flags": "",
+    "input": "abc\ndef",
+    "expect": "no_match",
+    "why": "Ruby anchors per line by default"
+  },
+  {
+    "name": "whitespace-nbsp",
+    "profile": "core",
+    "pattern": "\\s",
+    "flags": "",
+    "input": " ",
+    "expect": "match",
+    "why": "Java's \\s excludes U+00A0"
+  },
+  {
+    "name": "whitespace-bom",
+    "profile": "core",
+    "pattern": "\\s",
+    "flags": "",
+    "input": "﻿",
+    "expect": "match",
+    "why": "most engines exclude the BOM from \\s"
+  },
+  {
+    "name": "whitespace-em-space",
+    "profile": "core",
+    "pattern": "\\s",
+    "flags": "",
+    "input": " ",
+    "expect": "match"
+  },
+  {
+    "name": "whitespace-in-class",
+    "profile": "core",
+    "pattern": "^[\\sx]$",
+    "flags": "",
+    "input": " ",
+    "expect": "match"
+  },
+  {
+    "name": "non-whitespace",
+    "profile": "core",
+    "pattern": "^\\S$",
+    "flags": "",
+    "input": " ",
+    "expect": "no_match"
+  },
+  {
+    "name": "digit-is-ascii",
+    "profile": "core",
+    "pattern": "^\\d$",
+    "flags": "",
+    "input": "٧",
+    "expect": "no_match",
+    "why": "Python and .NET treat \\d as Unicode by default"
+  },
+  {
+    "name": "digit-ascii-positive",
+    "profile": "core",
+    "pattern": "^\\d$",
+    "flags": "",
+    "input": "7",
+    "expect": "match"
+  },
+  {
+    "name": "word-is-ascii",
+    "profile": "core",
+    "pattern": "^\\w$",
+    "flags": "",
+    "input": "é",
+    "expect": "no_match"
+  },
+  {
+    "name": "dot-excludes-lf",
+    "profile": "core",
+    "pattern": "^.$",
+    "flags": "",
+    "input": "\n",
+    "expect": "no_match"
+  },
+  {
+    "name": "dot-excludes-line-separator",
+    "profile": "core",
+    "pattern": "^.$",
+    "flags": "",
+    "input": " ",
+    "expect": "no_match",
+    "why": "only ECMAScript excludes U+2028/U+2029"
+  },
+  {
+    "name": "dot-includes-next-line",
+    "profile": "core",
+    "pattern": "^.$",
+    "flags": "",
+    "input": "",
+    "expect": "match",
+    "why": "Java excludes U+0085 from the dot, ECMAScript does not"
+  },
+  {
+    "name": "dot-all-flag",
+    "profile": "core",
+    "pattern": "^.$",
+    "flags": "s",
+    "input": "\n",
+    "expect": "match"
+  },
+  {
+    "name": "case-insensitive-unicode",
+    "profile": "core",
+    "pattern": "^é$",
+    "flags": "i",
+    "input": "É",
+    "expect": "match",
+    "why": "Java needs UNICODE_CASE, .NET and Python differ in defaults"
+  },
+  {
+    "name": "case-insensitive-ascii",
+    "profile": "core",
+    "pattern": "^abc$",
+    "flags": "i",
+    "input": "ABC",
+    "expect": "match"
+  },
+  {
+    "name": "case-sensitive-default",
+    "profile": "core",
+    "pattern": "^abc$",
+    "flags": "",
+    "input": "ABC",
+    "expect": "no_match"
+  },
+  {
+    "name": "simple-folding-only",
+    "profile": "core",
+    "pattern": "^straße$",
+    "flags": "i",
+    "input": "strasse",
+    "expect": "no_match",
+    "why": "simple case folding does not expand the sharp s to ss"
+  },
+  {
+    "name": "empty-class-matches-nothing",
+    "profile": "core",
+    "pattern": "[]",
+    "flags": "",
+    "input": "x",
+    "expect": "no_match",
+    "why": "syntax error in Java, Python and .NET; valid in ECMAScript"
+  },
+  {
+    "name": "negated-empty-class-matches-any",
+    "profile": "core",
+    "pattern": "^[^]$",
+    "flags": "",
+    "input": "\n",
+    "expect": "match"
+  },
+  {
+    "name": "undefined-escape-rejected",
+    "profile": "core",
+    "pattern": "a\\qb",
+    "expect": "reject",
+    "why": "ECMAScript Annex B would take it as a literal; the spec forbids the ambiguity"
+  },
+  {
+    "name": "dangling-backslash-rejected",
+    "profile": "core",
+    "pattern": "abc\\",
+    "expect": "reject"
+  },
+  {
+    "name": "code-point-escape",
+    "profile": "core",
+    "pattern": "^\\u{1F600}$",
+    "flags": "",
+    "input": "😀",
+    "expect": "match",
+    "why": "Java spells it \\x{...}"
+  },
+  {
+    "name": "capture-groups",
+    "profile": "core",
+    "pattern": "(\\d{3})-(\\d{4})",
+    "flags": "",
+    "input": "tel 555-0100",
+    "expect": "match",
+    "groups": [
+      "555-0100",
+      "555",
+      "0100"
+    ]
+  },
+  {
+    "name": "named-group",
+    "profile": "core",
+    "pattern": "(?<area>\\d{3})",
+    "flags": "",
+    "input": "212 x",
+    "expect": "match",
+    "groups": [
+      "212",
+      "212"
+    ],
+    "why": "Python spells named groups (?P<name>...)"
+  },
+  {
+    "name": "lazy-quantifier",
+    "profile": "core",
+    "pattern": "<(.+?)>",
+    "flags": "",
+    "input": "<a><b>",
+    "expect": "match",
+    "groups": [
+      "<a>",
+      "a"
+    ]
+  },
+  {
+    "name": "backreference-to-unmatched-group",
+    "profile": "core",
+    "pattern": "^(?:(a)|b)\\1$",
+    "flags": "",
+    "input": "b",
+    "expect": "no_match",
+    "why": "deliberate divergence from ECMA-262: ECMAScript matches empty here, Java, Python, PCRE and .NET fail the match, and the spec pins the majority behaviour"
+  }
+]

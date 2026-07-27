@@ -1,0 +1,132 @@
+[
+  {
+    "name": "core-allows-lookahead",
+    "profile": "core",
+    "pattern": "^(?=.*\\d)\\w+$",
+    "flags": "",
+    "input": "abc1",
+    "expect": "full_match"
+  },
+  {
+    "name": "core-lookahead-negative",
+    "profile": "core",
+    "pattern": "^(?!tmp).*$",
+    "flags": "",
+    "input": "tmp_x",
+    "expect": "no_full_match"
+  },
+  {
+    "name": "core-allows-fixed-lookbehind",
+    "profile": "core",
+    "pattern": "(?<=lab_)\\d+",
+    "flags": "",
+    "input": "lab_123",
+    "expect": "match",
+    "groups": [
+      "123"
+    ]
+  },
+  {
+    "name": "core-allows-backreference",
+    "profile": "core",
+    "pattern": "^(\\w)\\1$",
+    "flags": "",
+    "input": "aa",
+    "expect": "full_match"
+  },
+  {
+    "name": "simple-rejects-lookahead",
+    "profile": "simple",
+    "pattern": "^(?=.*x)\\w+$",
+    "expect": "reject",
+    "why": "file selection stays linear time"
+  },
+  {
+    "name": "simple-rejects-negative-lookahead",
+    "profile": "simple",
+    "pattern": "^(?!tmp).*$",
+    "expect": "reject"
+  },
+  {
+    "name": "simple-rejects-lookbehind",
+    "profile": "simple",
+    "pattern": "^(?<=lab_)\\d+$",
+    "expect": "reject"
+  },
+  {
+    "name": "simple-rejects-backreference",
+    "profile": "simple",
+    "pattern": "^(\\w)\\1$",
+    "expect": "reject"
+  },
+  {
+    "name": "simple-rejects-named-backreference",
+    "profile": "simple",
+    "pattern": "^(?<n>a)\\k<n>$",
+    "expect": "reject"
+  },
+  {
+    "name": "simple-allows-name-pattern",
+    "profile": "simple",
+    "pattern": "^lab_\\d{8}\\.(hl7|txt)$",
+    "flags": "",
+    "input": "lab_20260701.hl7",
+    "expect": "full_match"
+  },
+  {
+    "name": "simple-name-pattern-rejects-other",
+    "profile": "simple",
+    "pattern": "^lab_\\d{8}\\.(hl7|txt)$",
+    "flags": "",
+    "input": "lab_2026.hl7",
+    "expect": "no_full_match"
+  },
+  {
+    "name": "simple-full-match-not-search",
+    "profile": "simple",
+    "pattern": "\\d+",
+    "flags": "",
+    "input": "a1b",
+    "expect": "no_full_match",
+    "why": "selection patterns match the whole name"
+  },
+  {
+    "name": "simple-case-insensitive",
+    "profile": "simple",
+    "pattern": "^report\\.json$",
+    "flags": "i",
+    "input": "REPORT.JSON",
+    "expect": "full_match"
+  },
+  {
+    "name": "simple-alternation-and-classes",
+    "profile": "simple",
+    "pattern": "^[a-z0-9_-]+\\.(csv|CSV)$",
+    "flags": "",
+    "input": "feed_a-1.csv",
+    "expect": "full_match"
+  },
+  {
+    "name": "property-escape-is-extended",
+    "profile": "core",
+    "pattern": "^\\p{L}+$",
+    "expect": "reject",
+    "why": "Unicode property escapes are the extended profile, unsupported in v1"
+  },
+  {
+    "name": "flag-g-rejected",
+    "profile": "core",
+    "pattern": "abc",
+    "flags": "g",
+    "expect": "reject",
+    "why": "g and y are matcher state in JavaScript, not pattern semantics"
+  },
+  {
+    "name": "flag-u-rejected",
+    "profile": "core",
+    "pattern": "abc",
+    "flags": "u",
+    "expect": "reject",
+    "why": "Unicode mode is always on; the flag is not part of the profile"
+  }
+]

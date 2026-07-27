@@ -159,6 +159,11 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | FILE access `min_age` (age guard) | features/24_scheduled_file_reader.json, features/25_scheduled_batch_and_timer.json |
 | FILE access selection — glob list `filter` + `exclude` list | features/24_scheduled_file_reader.json |
 | FILE access selection — `recursive` + `filter_regex` + `exclude_regex` | features/26_scheduled_filters.json |
+| FILE access selection — `case_sensitive` | features/26_scheduled_filters.json |
+| Regex profile — **simple** (file selection) | features/26_scheduled_filters.json, conformance/regex/profiles.json |
+| Regex profile — **core** (`matches`, `regexExtract`, `regexReplace`) | features/12_regex_functions.json, conformance/regex/profiles.json |
+| Regex `flags` (`i`, `m`, `s`) | conformance/regex/semantics.json |
+| Regex pinned semantics (anchors, `\s`, `\d`, `.`, empty classes, escapes) | conformance/regex/semantics.json |
 | Scheduled `meta` — `relative_path` of a recursive scan | features/26_scheduled_filters.json |
 | FILE Action — `move` (disposal after read, expression `path`) | features/24_scheduled_file_reader.json |
 | FILE Action — `delete` (disposal after read) | features/25_scheduled_batch_and_timer.json |

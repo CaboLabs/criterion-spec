@@ -38,7 +38,9 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 | R5 | Object/array **construction** — build a new object or array from expressions (essential for mapping) | MVP | specified (promoted to core 2026-07-26) |
 | R6 | Collection functions: `append`, `size`, `get`/`set` by path or index, `merge`, `keys`, `has`, `indexOf`, `slice`, `sort`, `distinct`, `join`, `in` (membership) | MVP | specified (promoted to core 2026-07-26) |
 | R7 | String `split` (string → array) | MVP | specified (promoted to core 2026-07-26) |
-| R8 | Regex functions: `matches`, `regexExtract`, `regexReplace` | MVP | specified (promoted to core 2026-07-26) |
+| R8 | Regex functions: `matches`, `regexExtract`, `regexReplace`, with an optional `flags` argument (`i`, `m`, `s`) | MVP | implemented |
+| R8b | Criterion Regex Profiles: ECMAScript is the reference flavour, pinned semantics for the points engines disagree on, **simple** profile (no lookaround or backreferences, linear time) for file selection and **core** for the functions, **extended** reserved. Out-of-profile patterns are a compile-time error, never a silent difference (USER DECISION 2026-07-27 — spec is the contract for every implementation language, and constraining per site keeps hostile file names off the backtracking path) | MVP | implemented (`CriterionRegex` validating translator) |
+| R8c | Regex conformance suite (`conformance/regex/`): machine-readable cases every implementation runs, including the patterns that must be rejected | MVP | implemented (46 cases, run by `RegexConformanceTest`) |
 | R9 | Date/time functions: `now`, `today`, `parseDate`, `formatDate`, `dateAdd`, `dateDiff`, `yearsAgo` (already in prototype) | MVP | specified (promoted to core 2026-07-26) |
 | R10 | Type conversion as first-class functions (`toInt`, `toDecimal`, `toString`, `toBoolean`, `toDate`) — today they exist only as Data Source Literal `transform`s | MVP | specified (promoted to core 2026-07-26) |
 | R11 | Null handling: `isNull`, extraction `default`, defined null semantics | MVP | specified (promoted to core 2026-07-26) |

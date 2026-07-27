@@ -1558,17 +1558,79 @@ Collection functions never mutate their inputs — they return new values.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `matches` | `[string, pattern]` | `boolean` — `true` if the pattern matches anywhere in the string; use `^`/`$` anchors for full-string matching |
-| `regexExtract` | `[string, pattern]` or `[string, pattern, group]` | `string` — first match; with a `group` index, that capture group. No match yields `null` (see Null Handling) |
-| `regexReplace` | `[string, pattern, replacement]` | `string` — all occurrences replaced; `$1`…`$n` in the replacement refer to capture groups |
+| `matches` | `[string, pattern]` or `[string, pattern, flags]` | `boolean` — `true` if the pattern matches anywhere in the string; use `^`/`$` anchors for full-string matching |
+| `regexExtract` | `[string, pattern]`, `[string, pattern, group]` or `[string, pattern, group, flags]` | `string` — first match; with a `group` index, that capture group. No match yields `null` (see Null Handling) |
+| `regexReplace` | `[string, pattern, replacement]` or `[string, pattern, replacement, flags]` | `string` — all occurrences replaced; `$1`…`$n` in the replacement refer to capture groups |
 
 ```json
 { "if": { "matches": ["$email", "^[^@]+@[^@]+$"] }, "then": [ ... ] },
 { "var": "area_code", "type": "string", "=": { "regexExtract": ["$phone", "\\((\\d{3})\\)", 1] } },
-{ "var": "clean",     "type": "string", "=": { "regexReplace": ["$text", "\\s+", " "] } }
+{ "var": "clean",     "type": "string", "=": { "regexReplace": ["$text", "\\s+", " "] } },
+{ "if": { "matches": ["$code", "^abc$", "i"] }, "then": [ ... ] }
 ```
 
-**Regex flavor:** patterns use **ECMAScript regular expression syntax** (as defined by the ECMA-262 specification): character classes, quantifiers, capture groups, alternation, anchors, lookarounds. Implementations on platforms without a native ECMAScript-compatible engine must emulate this syntax or document deviations explicitly.
+Patterns follow the [Criterion Regex Profiles](#criterion-regex-profiles). These three functions accept the **core** profile.
+
+`flags` is an optional string of single-letter flags, in any order:
+
+| Flag | Meaning |
+|---|---|
+| `i` | Case-insensitive, using Unicode simple case folding |
+| `m` | Multiline: `^` and `$` also match at line boundaries |
+| `s` | Dot matches line terminators as well |
+
+No other flag is valid. JavaScript's `g` and `y` have no equivalent: they are matcher state in that language, while here the behaviour is fixed per function — `matches` searches, `regexExtract` takes the first match, `regexReplace` replaces every occurrence.
+
+---
+
+### Criterion Regex Profiles
+
+Every regex in a Criterion document is written in **ECMAScript regular expression syntax** (ECMA-262). ECMAScript is the reference flavour because it is small, precisely specified, and the one most rule authors already know.
+
+Engines differ, though, and a rule is a portable artifact: the same pattern must select the same files and validate the same values everywhere. So the spec does not say "ECMAScript, roughly" — it defines **profiles**, and each place a pattern can appear declares which profile applies. A pattern outside its profile is a **compile-time error**, never a silently different match.
+
+| Profile | Where it applies | What it allows |
+|---|---|---|
+| **simple** | File selection (`filter_regex`, `exclude_regex`) and any other pattern matched against a name or identifier | Literals, character classes, quantifiers (greedy and lazy), alternation, groups (capturing and non-capturing), anchors `^ $ \b \B`, escapes. **No lookaround, no backreferences.** |
+| **core** | `matches`, `regexExtract`, `regexReplace` | Everything in **simple**, plus lookahead `(?=…)` / `(?!…)`, fixed-length lookbehind `(?<=…)` / `(?<!…)`, named groups `(?<name>…)` with `\k<name>`, and backreferences `\1`…`\9`. |
+| **extended** | Nothing in v1 — reserved | Variable-length lookbehind and Unicode property escapes `\p{…}`. An engine that cannot support these must reject them; a future spec version may promote them into **core**. |
+
+**Why simple exists.** File names come from outside the system, and a scheduled reader processes them unattended. The simple profile is exactly the subset that regular-expression engines can match in linear time, so a hostile file name cannot cause catastrophic backtracking — the risk is removed structurally rather than mitigated. It is also the subset that automaton-based engines (Go's `regexp`, Rust's `regex`) support natively, so file selection stays portable without a backtracking library.
+
+**Fixed semantics.** These points differ between engines and are therefore pinned by the spec, whatever the host engine's defaults are:
+
+| Element | Criterion semantics |
+|---|---|
+| `\d` | `[0-9]` exactly. Never locale- or Unicode-extended. |
+| `\w` | `[A-Za-z0-9_]` exactly. |
+| `\s` | ECMAScript's set exactly: `U+0009`, `U+000A`, `U+000B`, `U+000C`, `U+000D`, `U+0020`, `U+00A0`, `U+1680`, `U+2000`–`U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+205F`, `U+3000`, `U+FEFF`. |
+| `^` / `$` | Start and end **of the whole input**. With `m`, also at line boundaries. `$` never matches before a trailing line terminator unless `m` is set. |
+| `.` | Any character except `U+000A`, `U+000D`, `U+2028`, `U+2029`. With `s`, any character. |
+| `i` | Unicode simple case folding. |
+| `[]` / `[^]` | Empty class matches nothing; negated empty class matches any character. |
+| Unknown escapes | An escape that is not defined by ECMA-262 (`\-`, `\ `, …) is a compile-time error, not a literal. |
+| Backreference to a group that did not participate | **Does not match.** This is the one deliberate divergence from ECMA-262, where such a backreference matches the empty string. Java, Python, PCRE and .NET all fail the match instead, and emulating the ECMAScript behaviour requires conditional constructs most engines do not have — so the spec pins the majority semantics rather than making every implementer emulate an outlier. |
+| Matching mode | Functions **search** for a match; file selection fields must match the **whole name**. Anchors in a selection pattern are therefore redundant but allowed. |
+
+**Execution guard.** Patterns come from rule authors, and inputs may come from outside. An implementation must bound pattern execution (by steps, or by time) and raise `REGEX_LIMIT_EXCEEDED` when the bound is hit, in the same spirit as `max_iterations` on `while`. Engines whose matching is linear by construction satisfy this trivially for the **simple** profile.
+
+#### Notes for Implementers
+
+ECMAScript is the *contract*, not necessarily the host's regex library. Most platforms have an engine strictly more powerful than ECMAScript, so the work is a **validating translation**: reject what falls outside the profile, and rewrite the handful of constructs whose meaning differs. Writing a regex engine from scratch is never the right answer.
+
+| Platform | Native engine | What to watch |
+|---|---|---|
+| **JavaScript / TypeScript** | ECMAScript | The reference — but not a free pass. Validate the profile, refuse `g`/`y` and inline flags, and note the one divergence above: a backreference to a non-participating group must be made to fail rather than match empty. |
+| **Java** | `java.util.regex` | Superset. Rewrite `$`→`\z` and `^`→`\A` without `m`; expand `\s` to the explicit ECMAScript class; force `UNICODE_CASE` with `i` and keep `UNICODE_CHARACTER_CLASS` off; `.` also excludes ``, so rewrite it; `[]`/`[^]` are syntax errors and must be rewritten; unknown escapes throw; lookbehind is bounded only; a backreference to a non-participating group fails instead of matching empty; `\u{…}` must become `\x{…}`. |
+| **.NET** | `System.Text.RegularExpressions` | Superset, and `RegexOptions.ECMAScript` exists — but it only covers `\d\w\s` semantics and is incompatible with several other options, so it is a partial help, not a solution. `\d`/`\w` are Unicode by default; `$` matches before a trailing newline (use `\z`); variable-length lookbehind is supported (allow only if the profile does). |
+| **PHP** | PCRE2 | Superset. `$` matches before a final newline unless the `D` modifier is set; set `u` for UTF-8 subjects or non-ASCII names break; `\d`/`\w` are ASCII by default (good) but change under `u` with `UCP`; lookbehind is bounded; `pcre.backtrack_limit` gives the execution guard for free. |
+| **Python** | `re` | Named groups use `(?P<name>…)`, so `(?<name>…)` must be rewritten; `\d`/`\w` are Unicode on `str` — pass `re.ASCII`; `$` matches before a trailing newline (use `\Z`); no variable-length lookbehind. The third-party `regex` module lifts several of these limits. |
+| **Go** | `regexp` (RE2) | **No lookaround, no backreferences** — the **core** profile cannot be translated. Use it directly for **simple** (a natural fit, linear time), and add `regexp2` for the functions, or reject core patterns explicitly. Otherwise close: `$` is end of text unless `(?m)`, `\d\w\s` are ASCII. |
+| **Rust** | `regex` crate | Same RE2 family and the same limitation; `fancy-regex` provides lookaround and backreferences when the core profile is needed. |
+| **C++** | `std::regex` (ECMAScript grammar) | Deceptive: the default grammar *is* ECMA-262 based, but at an ES3 level — no named groups, no lookbehind, no Unicode handling, and notoriously slow with no execution guard. Prefer PCRE2, RE2 or CTRE and treat translation as for the other platforms. |
+| **Ruby** | Onigmo | `^`/`$` are **line** anchors by default — always rewrite to `\A`/`\z`. Named groups match ECMAScript syntax. |
+
+Implementations must publish which profiles they support and must fail loudly — never silently approximate. The repository's regex conformance cases (`conformance/regex/`) are the check: an implementation is conformant when it agrees with every case, including the ones that must be rejected.
 
 ---
 
@@ -1800,9 +1862,10 @@ The `file` access type reads data from a local file system path or a remote file
 | `remote` | yes (FTP/SFTP) | Remote connection object. Mutually exclusive with `path`. |
 | `recursive` | no | `true` walks the subdirectories of a directory `path`. Ignored for a single-file path. |
 | `filter` | no | Include glob, or list of globs, matched against the file name (e.g. `"*.csv"` or `["*.hl7", "*.txt"]`). |
-| `filter_regex` | no | Include regex matched against the file name, ECMAScript flavour as in [Regular Expression Functions](#regular-expression-functions). Mutually exclusive with `filter`. |
+| `filter_regex` | no | Include regex matched against the whole file name, **simple** profile (see [Criterion Regex Profiles](#criterion-regex-profiles)). Mutually exclusive with `filter`. |
 | `exclude` | no | Exclude glob, or list of globs, applied after the include match. |
-| `exclude_regex` | no | Exclude regex, applied after the include match. Mutually exclusive with `exclude`. |
+| `exclude_regex` | no | Exclude regex matched against the whole file name, **simple** profile. Applied after the include match. Mutually exclusive with `exclude`. |
+| `case_sensitive` | no | `true` (default) or `false`. Applies to every name match — globs and regexes, include and exclude — so a case-insensitive selection does not need doubled patterns (`*.json` plus `*.JSON`). |
 | `format` | no | Format hint: `json`, `csv`, `xlsx`. Inferred from file extension if omitted. |
 | `csv_options` | no | CSV-specific options object. Supported fields: `delimiter` (string), `has_header` (boolean). |
 | `min_age` | no | Minimum age in seconds, measured from the file's last modification. Files younger than this are ignored — the guard against reading a file another process is still writing. Applies to single files and to directory listings. |
@@ -1814,6 +1877,8 @@ The `file` access type reads data from a local file system path or a remote file
 3. **Which names are excluded** — `exclude` *or* `exclude_regex`; applied after the include match.
 
 Only those two pairs are exclusive choices. `recursive` composes with either include form and either exclude form, and both exclusions apply to a single-file `path` as well. Globs follow the platform glob syntax, where `*` also matches a leading dot — exclude `".*"` to skip hidden files.
+
+Regexes here are restricted to the **simple** profile, and are matched against the **whole** file name. The restriction is deliberate: names arrive from outside the system and are matched unattended on every tick, so the patterns allowed are exactly those an engine can match in linear time — no lookaround, no backreferences, hence no catastrophic backtracking. A pattern outside the profile is rejected at compile time.
 
 A file must satisfy the include match, survive the exclusions, and pass `min_age` to be read.
 
