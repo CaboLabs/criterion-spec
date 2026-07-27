@@ -777,6 +777,14 @@ FILE Actions write data to the local file system or to a remote server (`ftp`, `
 | `csv_options` | no | Same as the FILE access type: `delimiter`, `has_header`. When writing an array of objects with `has_header: true`, the object keys become the header row. |
 | `result` | no | Result binding. See [Action Result Binding](#action-result-binding). |
 
+Write semantics:
+
+- **Missing parent directories are created** for local targets. A path is a file path; writing to a directory is an error.
+- **Content serialization** follows `format`: for `json`, the value is serialized as a JSON document; for `csv`, the value must be an array of objects, and every row is emitted in the key order of the first object (missing keys produce empty cells). A `string` content value is written verbatim in either format, so a rule can produce its own text payload.
+- **CSV headers on append** are written only when the target file does not exist or is empty. Appending to a file that already has content never repeats the header, so a single `append` action can both create and extend a CSV file.
+- **`mode` and `format` accept only the listed values**; any other value is a compile-time error.
+- **`bytes_written`** counts the bytes this action wrote, not the resulting file size (they differ for `append`).
+
 ```json
 {
   "action": "file",
@@ -785,6 +793,21 @@ FILE Actions write data to the local file system or to a remote server (`ftp`, `
   "format": "json",
   "content": "$records",
   "result": "$writeResult"
+}
+```
+
+```json
+{
+  "action": "file",
+  "mode": "append",
+  "path": "/data/out/audit.csv",
+  "format": "csv",
+  "content": {
+    "array": [
+      { "object": { "run": "$run_date", "records": { "size": ["$records"] } } }
+    ]
+  },
+  "csv_options": { "delimiter": ",", "has_header": true }
 }
 ```
 

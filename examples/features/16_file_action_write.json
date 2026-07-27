@@ -2,7 +2,7 @@
   "name": "Report Writer",
   "id": "features-file-action-write-v1",
   "version": "1.0.0",
-  "description": "FILE Actions: writes a JSON report with in-path variable substitution and result binding, then appends a CSV audit line",
+  "description": "FILE Actions: writes a JSON report with in-path variable substitution and result binding, then appends a CSV audit line (the header row is written only when the audit file is still empty)",
   "input": [
     {
       "var": "records",
@@ -47,7 +47,7 @@
       },
       "csv_options": {
         "delimiter": ",",
-        "has_header": false
+        "has_header": true
       }
     },
     {

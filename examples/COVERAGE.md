@@ -132,7 +132,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | HTTP Action — `auth`, `timeout`, `retry` | real_world/19_integration_trigger_call_action.json |
 | DB Action — `insert` | features/03_action_db_insert.json, real_world/17_etl_sftp_csv_to_db.json |
 | FILE Action — `write` with `result` | features/16_file_action_write.json |
-| FILE Action — `append`, `csv` format | features/16_file_action_write.json |
+| FILE Action — `append`, `csv` format, `csv_options` header | features/16_file_action_write.json |
 | Action Result Binding (`result` fields) | features/16_file_action_write.json (`bytes_written`) |
 | `isNull` | features/04_isnull_extraction_default.json, features/12_regex_functions.json |
 | Extraction `default` | features/04_isnull_extraction_default.json |
