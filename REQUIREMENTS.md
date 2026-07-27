@@ -93,6 +93,19 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 | R35 | Idempotency / transactional semantics for actions | later | missing |
 | R36 | Observability hooks (execution listener exists in prototype) | later | missing |
 
+### 3.6b Rule Lifecycle and Execution Model
+
+USER DECISION 2026-07-27: the entry point determines the execution model — a rule declaring a listener is listener-driven, everything else is on demand — and when the port starts listening is configured in the listener itself.
+
+| # | Requirement | Priority | Status |
+|---|---|---|---|
+| R39 | Loaded rules are templates: parsed, compile-checked, registered by `id`, not executing | MVP | implemented (`RuleManager.load`) |
+| R40 | On-demand execution in four session phases (create session → initialize with inputs → execute → get result/errors), all keyed by the session id, with states `added`, `initialized`, `running`, `completed`, `failed` | MVP | implemented (`RuleManager` session API, `RuleExecution`) |
+| R41 | Listener-driven deployment: `deployment` field on the trigger (`on_load` default, `manual` for an explicit admin deploy); undeploy closes the endpoint, unload undeploys first | MVP | implemented for `http_listener` (`RuleManager.deploy/undeploy`) |
+| R42 | Listener sessions: created by the arriving message, id generated at execution for the log, completion is the response itself | MVP | implemented for `http_listener` |
+| R43 | Concurrency: HTTP and TCP listeners serve clients in parallel, one isolated session per message; UDP is fire-and-forget | MVP | implemented and tested for `http_listener`; TCP/UDP pending with their listeners |
+| R44 | Lifecycle log: rule events (load/unload/deploy/undeploy), every session status change and every error, reviewable after the fact | MVP | implemented in memory (`EngineLog`); durable sink (database) later |
+
 ### 3.7 Extensibility
 
 | # | Requirement | Priority | Status |
@@ -162,6 +175,7 @@ Each item lists the intended shape; final syntax settled during drafting.
 2. Implement Action Blocks, `call`/`procedures`, `trigger` hosting (HTTP/TCP/UDP listeners). Done for Action Blocks (http/db insert/local file), `call`/`procedures`, and `http_listener`; TCP/UDP listeners pending.
 3. Implement new function groups (collections, dates, regex, conversions), `break`/`continue`.
 4. Implement Access Type Library expansion (R37) and export bundling (R38); the plugin loader experiments become unnecessary for access types (libraries are data, not code).
+5. Implement the lifecycle and execution model (R39–R44): session phases and states, listener deployment, engine log. Done except for TCP/UDP listeners and a durable log sink.
 
 ## 6. Explicitly Out of MVP
 

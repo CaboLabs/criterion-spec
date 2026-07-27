@@ -2,7 +2,7 @@
   "name": "Observation Intake Endpoint",
   "id": "features-trigger-http-listener-v1",
   "version": "1.0.0",
-  "description": "Engine-hosted HTTP listener: the engine serves POST /intake/observation on port 8080 and invokes this rule once per received message, binding the parsed JSON body to the 'message' input and transport metadata to 'request_info'. The return value becomes the HTTP response body",
+  "description": "Engine-hosted HTTP listener: the engine serves POST /intake/observation on port 8080 and invokes this rule once per received message, binding the parsed JSON body to the 'message' input and transport metadata to 'request_info'. deployment 'on_load' opens the port as soon as the rule is loaded; the return value becomes the HTTP response body",
   "trigger": {
     "type": "http_listener",
     "port": 8080,
@@ -10,7 +10,8 @@
     "method": "POST",
     "format": "json",
     "bind": "message",
-    "meta": "request_info"
+    "meta": "request_info",
+    "deployment": "on_load"
   },
   "input": [
     {

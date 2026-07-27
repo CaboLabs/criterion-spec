@@ -23,6 +23,8 @@ The complete set of top-level sections:
 
 A rule may also declare internal variables inside `logic` blocks and fetch data from external sources via Data Source Blocks. Input contract, internal variables, and data sources are distinct mechanisms and serve different purposes.
 
+How a loaded rule is executed — on demand through a session, or driven by its listener — is described in [Rule Lifecycle and Execution Model](#rule-lifecycle-and-execution-model).
+
 ```json
 {
   "name": "Sample Rule",
@@ -840,6 +842,7 @@ The `bind` input must be declared with the type the `format` produces — `objec
 | `format` | no | How to parse the message before binding: `json` (default) or `text`. `json` binds an `object`; `text` binds a `string`. |
 | `bind` | yes | Name of the declared input that receives each message. |
 | `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
+| `deployment` | no | When the engine opens the endpoint: `on_load` (default) or `manual`. See [Rule Lifecycle and Execution Model](#rule-lifecycle-and-execution-model). |
 
 The `meta` object carries `remote_address` (string) plus, for HTTP, `headers` and `params` — both objects of string values, with repeated values joined by commas.
 
@@ -895,6 +898,48 @@ Error bodies use the shape defined in [Error Handling](#error-handling).
 ```
 
 For TCP and UDP triggers the rule's return value is discarded by default; delivery of responses over the socket is out of scope for v1.
+
+---
+
+## Rule Lifecycle and Execution Model
+
+A rule is **loaded** into the engine before it can run: the document is parsed, compile-checked and registered under its `id`. A loaded rule is a template — declarative logic that is not executing, waiting to be executed. Loading never runs the logic.
+
+How a loaded rule runs is decided by its **entry point**. A rule that declares a `trigger` is listener-driven; a rule without one is executed on demand. The two models differ in who starts the execution and in how the session is created.
+
+### On-Demand Execution
+
+A rule without a trigger is executed by an external request, in four phases. Each phase is a separate call, tied together by a **session id** issued in phase 1:
+
+| Phase | What it does | Resulting state |
+|---|---|---|
+| 1. Create session | The engine takes an instance of the loaded rule for this execution and returns the session id | `added` |
+| 2. Initialize | The inputs are supplied and checked against the `input` contract (skipped when the rule declares no inputs) | `initialized` |
+| 3. Execute | The initialized session runs its logic | `running`, then `completed` or `failed` |
+| 4. Get outcome | The result, or the structured error, is read back with the session id | unchanged |
+
+Splitting initialization from execution means contract violations (`MISSING_REQUIRED_INPUT`, `NULL_INPUT`, type mismatches) are reported before any logic runs. Sessions are independent: each holds its own instance of the rule, so concurrent sessions of the same rule never share state.
+
+### Listener-Driven Execution
+
+A rule whose entry point is a listener is not executed on demand: the engine keeps its port open and runs the rule once per received message. **When** the port starts listening is declared by the trigger's `deployment` field:
+
+- `on_load` (default) — the engine opens the endpoint as soon as the rule is loaded.
+- `manual` — the endpoint stays closed until an engine admin deploys the rule explicitly. Undeploying closes it again; unloading the rule undeploys it first.
+
+For a listener-driven rule the phases collapse: the session is **created by the arriving message**, which also supplies the bound input, so the session id is generated at execution time (it exists for the log). There is no separate initialize phase, and **completion is the response itself** — for `http_listener`, sending the HTTP response — rather than a later request for the results.
+
+Listeners serve clients concurrently: the HTTP and TCP listeners accept connections and handle each in its own thread, so multiple messages are processed in parallel, each in its own isolated session. UDP has no connection to establish; datagrams are received and processed fire-and-forget.
+
+### Logging and Audit
+
+Every rule carries a log of its lifecycle, reviewable after the fact:
+
+- rule level events: loaded, unloaded, deployed, undeployed;
+- every session status change, with its session id and timestamp;
+- every error, whether it failed a session or was rejected before one existed (an unparsable message, an unknown path).
+
+Listener sessions are logged the same way as on-demand ones, so a completed request remains auditable after its session is released.
 
 ---
 

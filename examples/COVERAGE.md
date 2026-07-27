@@ -150,7 +150,7 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `call` — expression (dec-assign, Return Block) | features/05_procedures_call.json |
 | `call` — registry target by `id` | real_world/19_integration_trigger_call_action.json |
 | `call` — standalone block | real_world/19_integration_trigger_call_action.json |
-| `trigger` — `http_listener` (path, method, `meta`) | features/06_trigger_http_listener.json |
+| `trigger` — `http_listener` (path, method, `meta`, `deployment`) | features/06_trigger_http_listener.json |
 | `trigger` — `tcp_listener` (`framing: line`) | features/07_trigger_tcp_listener.json |
 | `trigger` — `udp_listener` | features/08_trigger_udp_listener.json |
 | `object` constructor | features/09_object_array_construction.json |
