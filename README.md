@@ -850,6 +850,7 @@ The `bind` input must be declared with the type the `format` produces — `objec
 | `bind` | yes | Name of the declared input that receives each message. |
 | `meta` | no | Name of a declared `object` input that receives intake metadata (transport metadata for listeners, file metadata for schedules). |
 | `deployment` | no | When the engine opens the endpoint or starts the schedule: `on_load` (default) or `manual`. See [Rule Lifecycle and Execution Model](#rule-lifecycle-and-execution-model). |
+| `stop_after_failures` | no | Consecutive failed sessions after which the engine stops the rule. Omitted: the rule keeps running whatever happens. See [Failure Policy](#failure-policy). |
 
 The `meta` object carries `remote_address` (string) plus, for HTTP, `headers` and `params` — both objects of string values, with repeated values joined by commas.
 
@@ -923,10 +924,11 @@ For TCP and UDP triggers the rule's return value is discarded by default; delive
 
 | Field | Required | Description |
 |---|---|---|
-| `access` | yes | An [External Access Type](#external-access-types) configuration — the same object a Data Source Block uses. `file` in v1; `db` and remote file protocols follow. |
+| `access` | yes | An [External Access Type](#external-access-types) configuration — the same object a Data Source Block uses, including its selection fields (`filter`, `filter_regex`, `exclude`, `exclude_regex`, `recursive`, `min_age`). `file` in v1; `db` and remote file protocols follow. |
 | `processing` | no | `individual` (default) — one message, and one execution, per item found; or `batch` — one message carrying all items found on this tick. |
-| `sort` | no | Order in which items are taken: `name` (default) or `modified`. |
+| `sort` | no | Order in which items are taken: `modified` (default, oldest first) or `name`. |
 | `max_files` | no | Maximum items consumed per tick. The rest wait for the next one. |
+| `concurrency` | no | How many items of one tick are processed in parallel, each in its own session. Default `1` (sequential). Only valid with `individual` processing — a batch tick is a single session by definition. |
 | `on_error` | no | What the engine does with an item whose execution failed: `{ "action": "none" }` (default), `{ "action": "delete" }`, or `{ "action": "move", "target": "<folder>" }`. See below. |
 
 The reader itself never modifies its source: a Data Source Block must not change state, and the polled `access` object obeys the same rule. **Cleaning up after a successful read is an explicit [FILE Action](#file-action)** in the rule's `logic` — `move` or `delete`, using the path the trigger reports in `meta`. That keeps consumption visible in the rule rather than hidden in the intake configuration.
@@ -966,16 +968,30 @@ The reader itself never modifies its source: a Data Source Block must not change
 
 | `processing` | `bind` receives | `meta` receives |
 |---|---|---|
-| `individual` | the item's content, parsed per `format` | `{ name, path, size, modified }` for the item |
-| `batch` | an `array` of `{ name, path, size, modified, content }` | `{ count, poll_time }` |
+| `individual` | the item's content, parsed per `format` | `{ name, path, relative_path, size, modified }` for the item |
+| `batch` | an `array` of `{ name, path, relative_path, size, modified, content }` | `{ count, poll_time }` |
+
+`relative_path` is the item's path relative to the configured folder — the file name itself for a flat scan, and the subfolder path when `recursive` is set, so a rule can mirror the input structure on output.
 
 **Because execution stops at the first error and a rule cannot catch its own failure**, the success-path cleanup action in `logic` does not run when the rule fails. `on_error` covers that case at the engine level, so a file that always fails is not re-read on every tick forever. With the default `none` the item is left where it is and will be picked up again.
+
+**Throughput and fairness:** items of one tick run in parallel up to `concurrency`, each in its own session, and the tick is not finished until all of them are. The default `sort` is `modified` — oldest first — precisely so that a producer creating files faster than the rule consumes them cannot starve the files already waiting; combined with `max_files`, each tick drains the oldest backlog first.
 
 **Overlap:** one run at a time per rule. A tick that arrives while the previous run is still processing is skipped and logged; ticks are not queued. Items being processed are claimed for the duration of the run, so the same item is never handed to two executions.
 
 **Age guard:** `min_age` on the `file` access type (see [FILE Access Type](#file-access-type)) makes the reader ignore files modified less than N seconds ago — the standard protection against reading a file another process is still writing.
 
-Scheduled triggers are compile-checked like the rest: `processing`, `sort`, `max_files` and `on_error` require a `source`; `on_error` with `move` requires a `target`; declaring both or neither of `cron` and `interval` is an error.
+Scheduled triggers are compile-checked like the rest: `processing`, `sort`, `max_files`, `concurrency` and `on_error` require a `source`; `on_error` with `move` requires a `target`; `concurrency` above 1 is invalid with `batch`; declaring both or neither of `cron` and `interval` is an error.
+
+### Failure Policy
+
+A rule whose every run fails keeps failing on every message or every tick, producing the same error over and over. `stop_after_failures` puts a brake on that:
+
+- The engine counts **consecutive failed sessions** per rule. A session that completes resets the count to zero.
+- When the count reaches the declared number, the engine **stops the rule**: the listener is closed or the schedule stopped, a `RULE_STOPPED` event is logged, and a notification is fired.
+- The rule stays **loaded**, so it can be inspected; it is simply not deployed. Restarting is an explicit admin deploy, which clears the count — the rule does not resurrect itself while the underlying problem is still there.
+
+The policy applies to trigger-driven rules, which are the ones the engine keeps running on its own. On-demand rules have no deployment to stop: their failures are reported to the caller of each session.
 
 ---
 
@@ -1018,9 +1034,20 @@ Every rule carries a log of its lifecycle, reviewable after the fact:
 - rule level events: loaded, unloaded, deployed, undeployed;
 - every session status change, with its session id and timestamp;
 - every error, whether it failed a session or was rejected before one existed (an unparsable message, an unknown path);
-- for schedules: each tick, the items it consumed, skipped ticks, and every `on_error` disposal.
+- for schedules: each tick, the items it consumed, skipped ticks, and every `on_error` disposal;
+- rules stopped by the [Failure Policy](#failure-policy).
 
 Trigger-driven sessions are logged the same way as on-demand ones, so a completed request or a processed file remains auditable after its session is released.
+
+### Notifications
+
+Reading the log after the fact is not enough for a failure that needs attention now, so the engine also **pushes** every error and every rule stop to notification channels as it records them:
+
+- Channels are **engine configuration**, not part of the rule document — the same rule then behaves identically in every environment while alerts are routed per deployment.
+- The engine provides an HTTP **webhook** channel, which posts the error object defined in [Error Handling](#error-handling) plus the rule key, session id and timestamp, and an **SMTP** channel for email. Implementations may add more.
+- Notifications are delivered **off the execution thread**: a slow or unreachable channel never delays or fails a rule, it is logged and skipped.
+
+The [Failure Policy](#failure-policy) is what keeps this from becoming a flood: a rule that is broken rather than intermittently failing is stopped, so it alerts once instead of on every tick.
 
 ---
 
@@ -1765,16 +1792,41 @@ The `in` field accepts `"header"` or `"query"`. All credential fields (`username
 
 ### FILE Access Type
 
-The `file` access type reads data from a local file system path or a remote file server (FTP/SFTP). Supported formats: `JSON`, `CSV`, `XLSX`. The source may be a single file or all files in a directory that match a configurable glob filter.
+The `file` access type reads data from a local file system path or a remote file server (FTP/SFTP). Supported formats: `JSON`, `CSV`, `XLSX`. The source may be a single file, the files of a directory, or a whole directory tree.
 
 | Field | Required | Description |
 |---|---|---|
 | `path` | yes (local) | Absolute path to a file or directory. Mutually exclusive with `remote`. |
 | `remote` | yes (FTP/SFTP) | Remote connection object. Mutually exclusive with `path`. |
-| `filter` | no | Glob pattern applied to file names when targeting a directory (e.g. `"*.csv"`). Ignored for single-file paths. |
+| `recursive` | no | `true` walks the subdirectories of a directory `path`. Ignored for a single-file path. |
+| `filter` | no | Include glob, or list of globs, matched against the file name (e.g. `"*.csv"` or `["*.hl7", "*.txt"]`). |
+| `filter_regex` | no | Include regex matched against the file name, ECMAScript flavour as in [Regular Expression Functions](#regular-expression-functions). Mutually exclusive with `filter`. |
+| `exclude` | no | Exclude glob, or list of globs, applied after the include match. |
+| `exclude_regex` | no | Exclude regex, applied after the include match. Mutually exclusive with `exclude`. |
 | `format` | no | Format hint: `json`, `csv`, `xlsx`. Inferred from file extension if omitted. |
 | `csv_options` | no | CSV-specific options object. Supported fields: `delimiter` (string), `has_header` (boolean). |
 | `min_age` | no | Minimum age in seconds, measured from the file's last modification. Files younger than this are ignored — the guard against reading a file another process is still writing. Applies to single files and to directory listings. |
+
+**Selection** is three independent dimensions, not one list of alternatives:
+
+1. **What is scanned** — `path` (a file, or a directory) plus `recursive`.
+2. **Which names are included** — `filter` *or* `filter_regex`; omitting both takes every file.
+3. **Which names are excluded** — `exclude` *or* `exclude_regex`; applied after the include match.
+
+Only those two pairs are exclusive choices. `recursive` composes with either include form and either exclude form, and both exclusions apply to a single-file `path` as well. Globs follow the platform glob syntax, where `*` also matches a leading dot — exclude `".*"` to skip hidden files.
+
+A file must satisfy the include match, survive the exclusions, and pass `min_age` to be read.
+
+```json
+{
+  "type": "file",
+  "path": "/data/in",
+  "recursive": true,
+  "filter": ["*.hl7", "*.txt"],
+  "exclude": ["*.part", ".*"],
+  "min_age": 30
+}
+```
 
 **Remote connection object fields** (FTP/SFTP):
 
@@ -2323,7 +2375,9 @@ Semantics of the three input modes:
 
 ## Error Handling
 
-Error handling is an **engine-internal** concern, not a user-facing language feature. There is no `try`/`catch` construct and no error-typed values in rule logic. The engine checks for errors and performs its own internal exception handling at every step; when a runtime failure occurs, rule execution stops and a structured error object is returned to the caller. Implementors handle it at the host level.
+Error handling is an **engine-internal** concern, not a user-facing language feature. There is no `try`/`catch` construct, no error-typed values, and **no construct for inspecting errors** in rule logic — a rule never checks whether something failed. The engine checks for errors and performs its own internal exception handling at every step; when a runtime failure occurs, rule execution **stops**, the failure is logged and notified, and a structured error object is returned to the caller. Implementors handle it at the host level.
+
+`isNull` is not an exception to this: it tests for a missing *value*, which is ordinary data, not for a failure.
 
 Error object shape:
 

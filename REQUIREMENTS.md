@@ -59,7 +59,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R17 | HTTP source: methods, auth (basic/bearer/api_key), headers, params, body, in-URL variables | MVP | specified |
 | R18 | DB source: named + inline connections, parameterised queries | MVP | specified (promoted to core 2026-07-26) |
-| R19 | File source: local path/glob, FTP/SFTP; formats json, csv, xlsx; `min_age` age guard against files still being written | MVP | implemented for local json/csv incl. `min_age`; FTP/SFTP and xlsx pending |
+| R19 | File source: local path (single file or folder), `recursive` tree scan, include by glob list or regex, exclude by glob list or regex, FTP/SFTP; formats json, csv, xlsx; `min_age` age guard against files still being written | MVP | implemented for local json/csv incl. every selection form and `min_age`; FTP/SFTP and xlsx pending |
 | R20 | S3 (object storage) as `remote` protocol of `file`: bucket, region, key or prefix + filter, credentials | MVP | specified (promoted to core 2026-07-26) |
 | R21 | XML sources with `xpath` extraction (XPathExtractor already in prototype) | MVP | specified (promoted to core 2026-07-26) |
 | R22 | Pagination / large-source streaming semantics | later | missing |
@@ -81,7 +81,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R28 | Top-level `trigger` section: `http_listener` (path, method, port), `tcp_listener`, `udp_listener` (port, framing, format); received message bound to a declared input | MVP | specified (promoted to core 2026-07-26) |
 | R29 | Trigger response contract for `http_listener`: rule return value becomes HTTP response | MVP | specified (promoted to core 2026-07-26) |
-| R30 | Scheduled trigger (cron or interval), with an optional `source` polled on each tick: file reader with `filter`, `min_age`, `sort`, `max_files`, `individual`/`batch` processing, engine-side `on_error` disposal, one session per item or per tick, no overlapping runs (USER DECISION 2026-07-27 — cron and reader are separate and composable, so the same schedule will drive db/ftp readers; disposal after a successful read is an explicit FILE Action, since a Data Source Block must not modify state) | MVP | implemented for the `file` source (`ScheduledTriggerListener`, `CronExpression`); db/remote sources pending |
+| R30 | Scheduled trigger (cron or interval), with an optional `source` polled on each tick: file reader with `filter`, `min_age`, `sort`, `max_files`, `individual`/`batch` processing, engine-side `on_error` disposal, `concurrency` items of a tick in parallel, oldest-first ordering by default so a fast producer cannot starve old files, one session per item or per tick, no overlapping runs (USER DECISION 2026-07-27 — cron and reader are separate and composable, so the same schedule will drive db/ftp readers; disposal after a successful read is an explicit FILE Action, since a Data Source Block must not modify state) | MVP | implemented for the `file` source (`ScheduledTriggerListener`, `CronExpression`); db/remote sources pending |
 | R31 | Broker consumers (Kafka/AMQP/MQTT) as trigger libraries (same library mechanism as access types) | later | missing |
 
 ### 3.6 Robustness, Security, Operations
@@ -90,9 +90,11 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 |---|---|---|---|
 | R32 | Secrets: reference engine-managed secrets in access configs (e.g. `{"secret": "name"}`) instead of passing credentials as rule inputs | MVP | specified (promoted to core 2026-07-26) |
 | R33 | Per-access `timeout` and `retry` policy (count, backoff) | MVP | specified (promoted to core 2026-07-26) |
-| R34 | Structured error objects for all failure classes (exists for missing input and data source; extend to actions, calls, triggers) | MVP | partial |
+| R34 | Structured error objects for all failure classes (exists for missing input and data source; extend to actions, calls, triggers). Rule logic has no error-inspection construct: error checking is entirely engine-side (USER DECISION 2026-07-27), so `isError` was removed from the function registry | MVP | partial |
 | R35 | Idempotency / transactional semantics for actions | later | missing |
-| R36 | Observability hooks (execution listener exists in prototype) | later | missing |
+| R36 | Observability hooks (execution listener exists in prototype) | later | partial (lifecycle log + notifiers) |
+| R36b | Error notifications: every error and rule stop pushed immediately to engine-configured channels (HTTP webhook and SMTP email built in, host channels pluggable), delivered off the execution thread (USER DECISION 2026-07-27 — global configuration, not part of the rule document; SMTP settings included) | MVP | implemented (`EngineConfig`, `ErrorNotifier`, `WebhookErrorNotifier`, `SmtpErrorNotifier`) |
+| R36c | Stop-failing-rule policy: `stop_after_failures` consecutive failed sessions undeploy the rule, log RULE_STOPPED and notify; a success resets the count, restart is an explicit admin deploy (USER DECISION 2026-07-27 — avoids accumulating identical errors while something needs fixing) | MVP | implemented (`RuleHealth`) |
 
 ### 3.6b Rule Lifecycle and Execution Model
 

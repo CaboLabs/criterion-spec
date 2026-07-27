@@ -2,7 +2,7 @@
   "name": "Lab Feed Intake",
   "id": "features-scheduled-file-reader-v1",
   "version": "1.0.0",
-  "description": "Scheduled trigger as a file reader: every five minutes the engine lists /data/in for *.json files at least 30 seconds old, runs this rule once per file (individual processing) and binds the parsed content plus the file metadata. The rule disposes of the file it consumed with a FILE Action move, while files whose execution failed are moved to the error folder by the engine's on_error policy",
+  "description": "Scheduled trigger as a file reader: every five minutes the engine lists /data/in for *.json files at least 30 seconds old, skipping partial and hidden files, and runs this rule once per file (individual processing, up to 4 in parallel, oldest first). The rule disposes of the file it consumed with a FILE Action move, files whose execution failed are moved to the error folder by the engine's on_error policy, and five consecutive failures stop the rule",
   "trigger": {
     "type": "scheduled",
     "cron": "0 */5 * * * *",
@@ -14,8 +14,16 @@
       "access": {
         "type": "file",
         "path": "/data/in",
-        "filter": "*.json",
-        "min_age": 30
+        "filter": [
+          "*.json",
+          "*.JSON"
+        ],
+        "min_age": 30,
+        "exclude": [
+          "*.part",
+          "*.tmp",
+          ".*"
+        ]
       },
       "processing": "individual",
       "sort": "modified",
@@ -23,8 +31,10 @@
       "on_error": {
         "action": "move",
         "target": "/data/error"
-      }
-    }
+      },
+      "concurrency": 4
+    },
+    "stop_after_failures": 5
   },
   "input": [
     {

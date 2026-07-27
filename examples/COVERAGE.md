@@ -153,9 +153,13 @@ Maps every clause of the specification (`../README.md`) to at least one example 
 | `trigger` — `http_listener` (path, method, `meta`, `deployment`) | features/06_trigger_http_listener.json |
 | `trigger` — `tcp_listener` (`framing: line`) | features/07_trigger_tcp_listener.json |
 | `trigger` — `udp_listener` | features/08_trigger_udp_listener.json |
-| `trigger` — `scheduled` with `cron`, `individual` processing, `sort`, `max_files`, `on_error` | features/24_scheduled_file_reader.json |
+| `trigger` — `scheduled` with `cron`, `individual` processing, `sort`, `max_files`, `on_error`, `concurrency` | features/24_scheduled_file_reader.json |
 | `trigger` — `scheduled` with `interval`, `batch` processing, `deployment: manual` | features/25_scheduled_batch_and_timer.json |
+| `trigger` — `stop_after_failures` (Failure Policy) | features/24_scheduled_file_reader.json, features/26_scheduled_filters.json |
 | FILE access `min_age` (age guard) | features/24_scheduled_file_reader.json, features/25_scheduled_batch_and_timer.json |
+| FILE access selection — glob list `filter` + `exclude` list | features/24_scheduled_file_reader.json |
+| FILE access selection — `recursive` + `filter_regex` + `exclude_regex` | features/26_scheduled_filters.json |
+| Scheduled `meta` — `relative_path` of a recursive scan | features/26_scheduled_filters.json |
 | FILE Action — `move` (disposal after read, expression `path`) | features/24_scheduled_file_reader.json |
 | FILE Action — `delete` (disposal after read) | features/25_scheduled_batch_and_timer.json |
 | `object` constructor | features/09_object_array_construction.json |

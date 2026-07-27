@@ -1,0 +1,82 @@
+{
+  "name": "Ward Tree Intake",
+  "id": "features-scheduled-filters-v1",
+  "version": "1.0.0",
+  "description": "File selection composed from its three dimensions: a recursive scan of a directory tree, a regex include matched against the file name, and a regex exclude on top of it. The rule mirrors the input structure on output using relative_path from the file metadata, then deletes the file it consumed",
+  "trigger": {
+    "type": "scheduled",
+    "interval": 30,
+    "deployment": "manual",
+    "format": "text",
+    "bind": "message",
+    "meta": "file_info",
+    "stop_after_failures": 10,
+    "source": {
+      "access": {
+        "type": "file",
+        "path": "/data/wards",
+        "recursive": true,
+        "filter_regex": "^lab_\\d{8}\\.hl7$",
+        "exclude_regex": "^\\..*",
+        "min_age": 15
+      },
+      "processing": "individual",
+      "sort": "modified",
+      "concurrency": 2,
+      "on_error": {
+        "action": "move",
+        "target": "/data/wards_error"
+      }
+    }
+  },
+  "input": [
+    {
+      "var": "message",
+      "type": "string"
+    },
+    {
+      "var": "file_info",
+      "type": "object",
+      "default": {}
+    }
+  ],
+  "output": {
+    "type": "string"
+  },
+  "logic": [
+    {
+      "var": "archive_path",
+      "type": "string",
+      "=": {
+        "concat": [
+          "/data/archive/",
+          {
+            "get": [
+              "$file_info",
+              "relative_path"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "action": "file",
+      "mode": "write",
+      "path": "$archive_path",
+      "content": "$message"
+    },
+    {
+      "action": "file",
+      "mode": "delete",
+      "path": {
+        "get": [
+          "$file_info",
+          "path"
+        ]
+      }
+    },
+    {
+      "return": "$archive_path"
+    }
+  ]
+}
