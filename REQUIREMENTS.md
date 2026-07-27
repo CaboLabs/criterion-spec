@@ -112,7 +112,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 | DB/File source | specified | absent | implement |
 | Actions (outbound) | specified (http/db/file incl. S3) | absent | implement |
 | Procedures/`call` | absent | absent | new spec section (decision 2) |
-| Triggers/listeners | absent | absent | new spec section (decision 1) |
+| Triggers/listeners | core section (http/tcp/udp listeners) | `http_listener` hosted by the engine (`TriggerListeners`) | implement tcp/udp listeners |
 | Object/array construction & collection functions | absent | absent | new spec section — hard blocker for mapping use case |
 | Date/regex/split functions | absent | partial (`yearsAgo`) | new spec section |
 | Secrets/timeout/retry | absent | absent | new spec section |
@@ -159,7 +159,7 @@ Each item lists the intended shape; final syntax settled during drafting.
 ### Phase 4 — Prototype alignment (../criterion)
 
 1. Migrate `HttpResolver` to spec `access` format; implement DB and FILE (local/FTP/SFTP/S3) access.
-2. Implement Action Blocks, `call`/`procedures`, `trigger` hosting (HTTP/TCP/UDP listeners).
+2. Implement Action Blocks, `call`/`procedures`, `trigger` hosting (HTTP/TCP/UDP listeners). Done for Action Blocks (http/db insert/local file), `call`/`procedures`, and `http_listener`; TCP/UDP listeners pending.
 3. Implement new function groups (collections, dates, regex, conversions), `break`/`continue`.
 4. Implement Access Type Library expansion (R37) and export bundling (R38); the plugin loader experiments become unnecessary for access types (libraries are data, not code).
 

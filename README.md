@@ -829,7 +829,9 @@ A failed action produces a structured error (`ACTION_FAILED`) and stops executio
 
 A rule may declare a top-level `trigger` section. The **engine** owns the listener lifecycle: it opens the socket or HTTP endpoint, accepts messages, and invokes the rule once per received message. Rule logic remains pure request/response — there are no listening constructs inside `logic`.
 
-The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default`, since there is no caller to supply them — a triggered rule with an unbound, non-default input is a compile-time error. A document may declare at most one `trigger`. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
+The received message is bound to a declared input named by `bind`. All *other* inputs of a triggered rule must declare a `default` (or be `optional`, which lets the engine bind `null`), since there is no caller to supply them — a triggered rule with an unbound, non-default, non-optional input is a compile-time error. A document may declare at most one `trigger`, and only at the top level: a local procedure declaring one is a compile-time error. A triggered rule can still be invoked normally (directly or via `call`); the trigger is additive.
+
+The `bind` input must be declared with the type the `format` produces — `object` for `json`, `string` for `text` — and the `meta` input must be declared as `object`. Both are compile-time checks, along with the existence of the named inputs.
 
 | Field | Required | Description |
 |---|---|---|
@@ -839,7 +841,21 @@ The received message is bound to a declared input named by `bind`. All *other* i
 | `bind` | yes | Name of the declared input that receives each message. |
 | `meta` | no | Name of a declared `object` input that receives transport metadata (remote address; headers and query params for HTTP). |
 
-**`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`). The rule's return value is serialized as the HTTP response body with status 200; a structured error yields status 500 (400 for message parse failures).
+The `meta` object carries `remote_address` (string) plus, for HTTP, `headers` and `params` — both objects of string values, with repeated values joined by commas.
+
+**`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`).
+
+Response semantics:
+
+| Situation | Status | Body |
+|---|---|---|
+| Rule returned normally | 200 | The return value: `string` results are written verbatim as `text/plain`, anything else serialized as JSON |
+| Message could not be parsed per `format` | 400 | Error object (`MESSAGE_PARSE_ERROR`) |
+| Request path is not the served `path` | 404 | Error object (`NOT_FOUND`) |
+| Request method is not the served `method` | 405 | Error object (`METHOD_NOT_ALLOWED`), with an `Allow` header |
+| Rule execution produced a structured error | 500 | The error object, carrying the error's own code |
+
+Error bodies use the shape defined in [Error Handling](#error-handling).
 
 ```json
 {
