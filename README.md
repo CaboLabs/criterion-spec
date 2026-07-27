@@ -1595,7 +1595,9 @@ Engines differ, though, and a rule is a portable artifact: the same pattern must
 | **core** | `matches`, `regexExtract`, `regexReplace` | Everything in **simple**, plus lookahead `(?=…)` / `(?!…)`, fixed-length lookbehind `(?<=…)` / `(?<!…)`, named groups `(?<name>…)` with `\k<name>`, and backreferences `\1`…`\9`. |
 | **extended** | Nothing in v1 — reserved | Variable-length lookbehind and Unicode property escapes `\p{…}`. An engine that cannot support these must reject them; a future spec version may promote them into **core**. |
 
-**Why simple exists.** File names come from outside the system, and a scheduled reader processes them unattended. The simple profile is exactly the subset that regular-expression engines can match in linear time, so a hostile file name cannot cause catastrophic backtracking — the risk is removed structurally rather than mitigated. It is also the subset that automaton-based engines (Go's `regexp`, Rust's `regex`) support natively, so file selection stays portable without a backtracking library.
+**Why simple exists.** File names come from outside the system, and a scheduled reader processes them unattended. The simple profile is the subset a finite-automaton engine can execute, which buys two things: file selection is portable to automaton-based engines (Go's `regexp`, Rust's `regex`) with no backtracking library, and on those engines a hostile name cannot cause catastrophic backtracking at all.
+
+Note what this does **not** say. On a backtracking engine — Java, .NET, PCRE, Python — a simple-profile pattern can still backtrack exponentially: `^(.*a){20}$` uses nothing but quantifiers and groups. The profile bounds *what can be expressed*, not what a given engine costs to run it. Implementations built on a backtracking engine must therefore apply the execution guard below to **every** profile.
 
 **Fixed semantics.** These points differ between engines and are therefore pinned by the spec, whatever the host engine's defaults are:
 
@@ -1612,7 +1614,9 @@ Engines differ, though, and a rule is a portable artifact: the same pattern must
 | Backreference to a group that did not participate | **Does not match.** This is the one deliberate divergence from ECMA-262, where such a backreference matches the empty string. Java, Python, PCRE and .NET all fail the match instead, and emulating the ECMAScript behaviour requires conditional constructs most engines do not have — so the spec pins the majority semantics rather than making every implementer emulate an outlier. |
 | Matching mode | Functions **search** for a match; file selection fields must match the **whole name**. Anchors in a selection pattern are therefore redundant but allowed. |
 
-**Execution guard.** Patterns come from rule authors, and inputs may come from outside. An implementation must bound pattern execution (by steps, or by time) and raise `REGEX_LIMIT_EXCEEDED` when the bound is hit, in the same spirit as `max_iterations` on `while`. Engines whose matching is linear by construction satisfy this trivially for the **simple** profile.
+**Execution guard.** Patterns come from rule authors, and inputs may come from outside. An implementation must bound pattern execution (by steps, or by time) and raise `REGEX_LIMIT_EXCEEDED` when the bound is hit, in the same spirit as `max_iterations` on `while`. The bound is implementation-defined and should be configurable.
+
+The guard applies to every profile on a backtracking engine. Only an automaton-based engine satisfies it for free, and only for the patterns it can execute — which is exactly the **simple** profile.
 
 #### Notes for Implementers
 
@@ -1878,7 +1882,7 @@ The `file` access type reads data from a local file system path or a remote file
 
 Only those two pairs are exclusive choices. `recursive` composes with either include form and either exclude form, and both exclusions apply to a single-file `path` as well. Globs follow the platform glob syntax, where `*` also matches a leading dot — exclude `".*"` to skip hidden files.
 
-Regexes here are restricted to the **simple** profile, and are matched against the **whole** file name. The restriction is deliberate: names arrive from outside the system and are matched unattended on every tick, so the patterns allowed are exactly those an engine can match in linear time — no lookaround, no backreferences, hence no catastrophic backtracking. A pattern outside the profile is rejected at compile time.
+Regexes here are restricted to the **simple** profile, and are matched against the **whole** file name. The restriction is deliberate: names arrive from outside the system and are matched unattended on every tick, so the patterns allowed are those a finite-automaton engine can execute — no lookaround, no backreferences. A pattern outside the profile is rejected at compile time. On engines that match by backtracking, the execution guard still applies here.
 
 A file must satisfy the include match, survive the exclusions, and pass `min_age` to be read.
 
@@ -2467,6 +2471,8 @@ Defined error codes (extensible by implementations, which must document addition
 | `ACTION_FAILED` | Action execution failed (after retries, if configured) |
 | `CONVERSION_ERROR` | Failed type conversion (`toInt` of `"abc"`, unparsable date, …) |
 | `MAX_ITERATIONS_EXCEEDED` | `while` exceeded its `max_iterations` or the engine's global cap |
+| `REGEX_LIMIT_EXCEEDED` | A pattern exceeded the engine's execution guard (see [Criterion Regex Profiles](#criterion-regex-profiles)) |
+| `REGEX_INVALID` | A pattern is outside its declared profile, or is not valid ECMAScript syntax (compile time) |
 | `SECRET_NOT_FOUND` | Unresolvable secret reference |
 | `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
 
