@@ -1085,6 +1085,14 @@ stateDiagram-v2
 
 The values are engine configuration, and an implementation may let a rule shorten the finish deadline for itself. A deadline may be disabled, in which case that phase never expires.
 
+**Cancellation.** A deadline that only changes a session's state leaves the work itself running: the session says `expired` while a thread keeps grinding on a result nobody will collect. Ending that work is **cooperative** — no runtime can safely stop a thread from outside — so the engine asks, and the logic ends itself:
+
+- the session carries a cancellation flag, raised by the finish deadline, by a listener whose request deadline passed, or by an operator;
+- **every block is a checkpoint**: the logic stops at the next one with `EXECUTION_CANCELLED`, which travels the ordinary error path, so the session ends and the thread is released;
+- a thread interrupt is honoured the same way, since an interrupt means whoever owns the thread wants it back.
+
+The bound is therefore "one block", not "immediately": a single operation already inside a blocking call ends when *its* own deadline fires — which is why every external access has one. Cancelling a session that has already ended changes nothing.
+
 **Errors.** An `add` error happens before a session exists — an unknown rule, or a rule that cannot be instantiated — so it is logged against the *rule* with no session id, and reported to the caller. Every other error path belongs to a session and is recorded as a transition on it.
 
 **Trigger-driven sessions walk the same machine.** The phases are not skipped, they simply happen back to back: the arriving message adds, initializes and starts the session, and delivering the outcome — the HTTP response, or the completed handling of a polled item — archives it. The start and result deadlines do not apply, since no external caller is involved; the finish deadline does.
@@ -2569,6 +2577,7 @@ Defined error codes (extensible by implementations, which must document addition
 | `REGEX_LIMIT_EXCEEDED` | A pattern exceeded the engine's execution guard (see [Criterion Regex Profiles](#criterion-regex-profiles)) |
 | `REGEX_INVALID` | A pattern is outside its declared profile, or is not valid ECMAScript syntax (compile time) |
 | `SESSION_EXPIRED` | A session did not reach its next phase within the deadline (see [Session State Machine](#session-state-machine)) |
+| `EXECUTION_CANCELLED` | The running logic was asked to stop — by a deadline, a listener, or an operator — and ended at its next block |
 | `DB_TIMEOUT` | A database connection or statement exceeded its deadline and was cancelled by the engine |
 | `SERVER_BUSY` | A listener refused a request because every worker was busy |
 | `REQUEST_TIMEOUT` | A listener request outlived the engine's per-request deadline |

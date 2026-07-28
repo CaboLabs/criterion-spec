@@ -116,6 +116,7 @@ USER DECISION 2026-07-27: the entry point determines the execution model — a r
 | R44d | Memory is a hand-off buffer, not the archive: flush on session end, on batch size, on interval, and immediately for errors (USER DECISION 2026-07-28) | MVP | implemented (`EngineLog`) |
 | R44e | A batch the archive cannot take is spilled to local storage and replayed when it recovers — a logging outage never stops processing and never loses the trail (USER DECISION 2026-07-28) | MVP | implemented (`EngineLog` spill/replay, `LifecycleEventJson`) |
 | R45 | Resource bounds on listeners: fixed worker pool, bounded wait then 503, per-request deadline then 504, keep-alive with an idle timeout and a per-connection request cap (USER DECISION 2026-07-28) | MVP | implemented for `http_listener` |
+| R46 | Cooperative cancellation: a session carries a cancellation flag raised by the finish deadline, a listener deadline or an operator; every block is a checkpoint, so the logic ends with `EXECUTION_CANCELLED` and releases its thread instead of running on for a session that already ended. Thread interrupts are honoured the same way (USER DECISION 2026-07-28) | MVP | implemented (`RuleExecution.cancel/checkCancelled`, `Block.execute`, `RuleManager.cancelSession`) |
 | R44c | Sessions reaching `errored` or `expired` notify through the configured channels | MVP | implemented |
 
 ### 3.7 Extensibility
