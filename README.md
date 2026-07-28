@@ -1133,7 +1133,9 @@ That log is the interface a management view is built on: listing the sessions of
 
 **When the archive is unavailable, processing continues.** A batch that cannot be written is spilled to local storage and replayed once the archive recovers. A logging outage must never become a processing outage, and must never silently lose the audit trail — the two failure modes an engine must not choose between.
 
-The buffer doubles as a read cache, so a rule's recent history stays queryable while the archive is down. The archive itself (a relational or time-series store such as ClickHouse) is one implementation behind that seam; nothing else in the engine changes when it is added.
+The buffer doubles as a read cache, so a rule's recent history stays queryable while the archive is down.
+
+**The archive is pluggable, and for now it is a file.** The reference implementation ships a local archive of JSON lines — one event per line, rotated by size with a bounded number of older files kept — because it is the simplest thing that genuinely survives a restart and needs no database to exist yet. The spill file uses the same format, so replaying a spill is an ordinary write. A relational or time-series store (ClickHouse and the like) is another implementation behind the same seam, reading the same records; nothing else in the engine changes when it arrives.
 
 ### Notifications
 
