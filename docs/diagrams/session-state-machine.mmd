@@ -1,0 +1,36 @@
+%% Criterion — rule execution session state machine
+%% Spec: README.md § Session State Machine
+%%
+%% One session per invocation of a loaded rule, whether it was started on
+%% demand, by a listener or by a schedule. Six transitions carry a session
+%% forward; every phase can also fail (errored) or fail to happen in time
+%% (expired). started + finished form the macro state "executing".
+stateDiagram-v2
+    direction TB
+
+    [*] --> errored : add error
+    [*] --> added : add to execution context
+
+    added --> initialized : init
+    added --> errored : init error
+    added --> expired : init timeout
+
+    initialized --> started : execute
+    initialized --> errored : start error
+    initialized --> expired : start timeout
+
+    state executing {
+        direction LR
+        started --> finished : execution completes
+    }
+
+    started --> errored : execution error
+    started --> expired : finish timeout
+
+    finished --> archived : get result
+    finished --> errored : result error
+    finished --> expired : result timeout
+
+    archived --> [*]
+    errored --> [*]
+    expired --> [*]

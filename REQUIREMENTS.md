@@ -91,7 +91,8 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 | # | Requirement | Priority | Status |
 |---|---|---|---|
 | R32 | Secrets: reference engine-managed secrets in access configs (e.g. `{"secret": "name"}`) instead of passing credentials as rule inputs | MVP | specified (promoted to core 2026-07-26) |
-| R33 | Per-access `timeout` and `retry` policy (count, backoff), with an engine default so no external call is ever unbounded | MVP | implemented for HTTP actions and HTTP data sources; DB query timeout pending |
+| R33 | Per-access `timeout` and `retry` policy (count, backoff), with an engine default so no external call is ever unbounded | MVP | implemented for HTTP actions, HTTP data sources and DB actions |
+| R33b | Database deadlines cover connecting and running the statement; where a driver does not honour a statement timeout the engine cancels the statement, and closes its connection when it cannot cancel, reporting `DB_TIMEOUT` (USER DECISION 2026-07-28 — if not native, the engine must interrupt the connection and err) | MVP | implemented (`JdbcTimeouts`) |
 | R34 | Structured error objects for all failure classes (exists for missing input and data source; extend to actions, calls, triggers). Rule logic has no error-inspection construct: error checking is entirely engine-side (USER DECISION 2026-07-27), so `isError` was removed from the function registry | MVP | partial |
 | R35 | Idempotency / transactional semantics for actions | later | missing |
 | R36 | Observability hooks (execution listener exists in prototype) | later | partial (lifecycle log + notifiers) |

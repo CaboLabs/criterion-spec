@@ -1028,7 +1028,7 @@ Every phase can also fail or time out; the complete set of states and transition
 
 ### Session State Machine
 
-A session moves through seven states. Six transitions carry it forward; every phase can also fail (`errored`) or fail to happen in time (`expired`).
+A session moves through seven states. Six transitions carry it forward; every phase can also fail (`errored`) or fail to happen in time (`expired`). The diagram below is also kept as a standalone source at [`docs/diagrams/session-state-machine.mmd`](docs/diagrams/session-state-machine.mmd), for rendering outside this document.
 
 ```mermaid
 stateDiagram-v2
@@ -2271,6 +2271,13 @@ Every access configuration (Data Source or Action, any type) accepts two optiona
 | Field | Description |
 |---|---|
 | `timeout` | Seconds to wait for the operation before failing — for HTTP, both to connect and to receive the response. Integer. An engine default applies when omitted; there is never *no* deadline, because a peer that accepts a connection and never answers would otherwise hold the execution thread forever. |
+
+For databases the deadline covers **connecting** and **running the statement**, and it is the engine's responsibility to enforce it whether or not the driver helps:
+
+- where the driver supports a statement timeout, the engine sets it;
+- where it does not, or ignores it, the engine **cancels the statement** itself once the deadline passes, and **closes its connection** when cancelling is not possible — closing is the only remaining way to release the thread and the server-side cursor.
+
+Either way the failure is reported as `DB_TIMEOUT`, never as a call that silently never returns.
 | `retry` | Retry policy object: `max_attempts` (integer, total attempts including the first), `backoff` (`none`, `fixed`, `exponential`), `initial_delay` (seconds before the first retry). |
 
 Retries apply only to transport-level failures and, for HTTP, to `5xx` responses. Client errors (`4xx`), authentication failures, and parse errors are not retried. When attempts are exhausted, the operation fails with the structured error it would have produced without a retry policy.
@@ -2562,6 +2569,9 @@ Defined error codes (extensible by implementations, which must document addition
 | `REGEX_LIMIT_EXCEEDED` | A pattern exceeded the engine's execution guard (see [Criterion Regex Profiles](#criterion-regex-profiles)) |
 | `REGEX_INVALID` | A pattern is outside its declared profile, or is not valid ECMAScript syntax (compile time) |
 | `SESSION_EXPIRED` | A session did not reach its next phase within the deadline (see [Session State Machine](#session-state-machine)) |
+| `DB_TIMEOUT` | A database connection or statement exceeded its deadline and was cancelled by the engine |
+| `SERVER_BUSY` | A listener refused a request because every worker was busy |
+| `REQUEST_TIMEOUT` | A listener request outlived the engine's per-request deadline |
 | `SECRET_NOT_FOUND` | Unresolvable secret reference |
 | `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
 
