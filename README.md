@@ -856,6 +856,14 @@ The `meta` object carries `remote_address` (string) plus, for HTTP, `headers` an
 
 **`http_listener`** additionally accepts `path` (URL path to serve, default `/`) and `method` (default `POST`).
 
+**Connection handling.** A listener hands out server resources — a worker and a socket — to whoever connects, so both are bounded:
+
+- A **fixed pool of workers** serves requests. When all of them are busy, a request waits a bounded time and is then refused with **503** rather than queued indefinitely or served by an unbounded number of new workers. Overload becomes a visible answer instead of a slow collapse.
+- A request that outlives the **maximum request duration** is answered **504** and its connection is closed; the session it started expires by the normal [finish deadline](#session-state-machine).
+- **Keep-alive** is allowed, so a client can send several requests over one connection, but bounded: an idle timeout, and a maximum number of requests per connection, after which the server closes it. Keep-alive saves a handshake per request; the limits stop one client from holding a resource indefinitely.
+
+Pool size, the wait before refusing, the request deadline, and the keep-alive limits are engine configuration, not part of the rule.
+
 Response semantics:
 
 | Situation | Status | Body |
@@ -865,6 +873,8 @@ Response semantics:
 | Request path is not the served `path` | 404 | Error object (`NOT_FOUND`) |
 | Request method is not the served `method` | 405 | Error object (`METHOD_NOT_ALLOWED`), with an `Allow` header |
 | Rule execution produced a structured error | 500 | The error object, carrying the error's own code |
+| Every worker is busy | 503 | Error object (`SERVER_BUSY`), connection closed |
+| The rule outlived the request deadline | 504 | Error object (`REQUEST_TIMEOUT`), connection closed |
 
 Error bodies use the shape defined in [Error Handling](#error-handling).
 
@@ -1104,7 +1114,18 @@ Every rule carries a log of its lifecycle, reviewable after the fact:
 
 The requirement is **complete traceability**: any execution of any loaded rule — on demand, from a listener, or from a schedule — can be replayed from its log alone, from `added` to its terminal state. Trigger-driven sessions are logged exactly like on-demand ones, so a served request or a processed file stays auditable after its session leaves the execution context.
 
-That log is the interface a management view is built on: listing the sessions of a rule, showing what is executing right now, and drilling into one session's transitions. Implementations should therefore expose it as queryable data — by rule, by session, by state, by time — and not only as a text stream. An in-memory buffer is enough to start; a durable sink (a relational or time-series store such as ClickHouse) is the expected evolution, and only the sink changes.
+That log is the interface a management view is built on: listing the sessions of a rule, showing what is executing right now, and drilling into one session's transitions. Implementations should therefore expose it as queryable data — by rule, by session, by state, by time — and not only as a text stream.
+
+**Memory is a hand-off buffer, not the archive.** Holding history in RAM is bounded by definition, and a busy rule would evict a quiet one's history long before anyone reads it. An implementation buffers events and hands them to durable storage on whichever comes first:
+
+- the **session ends** — its story is complete at that point;
+- the **batch fills** — stores are far cheaper to write in batches than row by row;
+- the **flush interval elapses** — otherwise a rule that runs three times an hour keeps its lines in memory for hours, and loses them on a crash;
+- the event is an **error** — the lines most needed after a failure are exactly the ones a crash would lose, so they go out immediately.
+
+**When the archive is unavailable, processing continues.** A batch that cannot be written is spilled to local storage and replayed once the archive recovers. A logging outage must never become a processing outage, and must never silently lose the audit trail — the two failure modes an engine must not choose between.
+
+The buffer doubles as a read cache, so a rule's recent history stays queryable while the archive is down. The archive itself (a relational or time-series store such as ClickHouse) is one implementation behind that seam; nothing else in the engine changes when it is added.
 
 ### Notifications
 
@@ -2249,7 +2270,7 @@ Every access configuration (Data Source or Action, any type) accepts two optiona
 
 | Field | Description |
 |---|---|
-| `timeout` | Seconds to wait for the operation before failing. Integer. Engine default applies when omitted. |
+| `timeout` | Seconds to wait for the operation before failing — for HTTP, both to connect and to receive the response. Integer. An engine default applies when omitted; there is never *no* deadline, because a peer that accepts a connection and never answers would otherwise hold the execution thread forever. |
 | `retry` | Retry policy object: `max_attempts` (integer, total attempts including the first), `backoff` (`none`, `fixed`, `exponential`), `initial_delay` (seconds before the first retry). |
 
 Retries apply only to transport-level failures and, for HTTP, to `5xx` responses. Client errors (`4xx`), authentication failures, and parse errors are not retried. When attempts are exhausted, the operation fails with the structured error it would have produced without a retry policy.

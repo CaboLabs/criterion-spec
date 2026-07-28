@@ -91,7 +91,7 @@ Status values: **specified** (in README core), **candidate** (drafted, pending p
 | # | Requirement | Priority | Status |
 |---|---|---|---|
 | R32 | Secrets: reference engine-managed secrets in access configs (e.g. `{"secret": "name"}`) instead of passing credentials as rule inputs | MVP | specified (promoted to core 2026-07-26) |
-| R33 | Per-access `timeout` and `retry` policy (count, backoff) | MVP | specified (promoted to core 2026-07-26) |
+| R33 | Per-access `timeout` and `retry` policy (count, backoff), with an engine default so no external call is ever unbounded | MVP | implemented for HTTP actions and HTTP data sources; DB query timeout pending |
 | R34 | Structured error objects for all failure classes (exists for missing input and data source; extend to actions, calls, triggers). Rule logic has no error-inspection construct: error checking is entirely engine-side (USER DECISION 2026-07-27), so `isError` was removed from the function registry | MVP | partial |
 | R35 | Idempotency / transactional semantics for actions | later | missing |
 | R36 | Observability hooks (execution listener exists in prototype) | later | partial (lifecycle log + notifiers) |
@@ -111,7 +111,10 @@ USER DECISION 2026-07-27: the entry point determines the execution model — a r
 | R42 | Listener sessions: created by the arriving message, id generated at execution for the log, completion is the response itself | MVP | implemented for `http_listener` |
 | R43 | Concurrency: HTTP and TCP listeners serve clients in parallel, one isolated session per message; UDP is fire-and-forget | MVP | implemented and tested for `http_listener`; TCP/UDP pending with their listeners |
 | R44 | Lifecycle log: rule events (load/unload/deploy/undeploy), every session state transition with session id, timestamp and reason, and every error — complete traceability, so any execution can be replayed from the log alone | MVP | implemented in memory (`EngineLog`) |
-| R44b | The log is the data source of a management view: queryable by rule, session, state and time, including what is executing right now; durable sink (relational or time-series, e.g. ClickHouse) replaces only the sink | MVP (query API), sink later | partial (`EngineLog.ofRule/ofSession`, `RuleManager.sessions()`); durable sink missing |
+| R44b | The log is the data source of a management view: queryable by rule, session, state and time, including what is executing right now; durable sink (relational or time-series, e.g. ClickHouse) replaces only the sink | MVP (query API), sink later | implemented (`LifecycleSink` seam, indexed `MemoryLifecycleSink`, `RuleManager.sessions()`); durable sink implementation later |
+| R44d | Memory is a hand-off buffer, not the archive: flush on session end, on batch size, on interval, and immediately for errors (USER DECISION 2026-07-28) | MVP | implemented (`EngineLog`) |
+| R44e | A batch the archive cannot take is spilled to local storage and replayed when it recovers — a logging outage never stops processing and never loses the trail (USER DECISION 2026-07-28) | MVP | implemented (`EngineLog` spill/replay, `LifecycleEventJson`) |
+| R45 | Resource bounds on listeners: fixed worker pool, bounded wait then 503, per-request deadline then 504, keep-alive with an idle timeout and a per-connection request cap (USER DECISION 2026-07-28) | MVP | implemented for `http_listener` |
 | R44c | Sessions reaching `errored` or `expired` notify through the configured channels | MVP | implemented |
 
 ### 3.7 Extensibility
