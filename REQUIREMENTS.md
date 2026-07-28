@@ -105,11 +105,14 @@ USER DECISION 2026-07-27: the entry point determines the execution model — a r
 | # | Requirement | Priority | Status |
 |---|---|---|---|
 | R39 | Loaded rules are templates: parsed, compile-checked, registered by `id`, not executing | MVP | implemented (`RuleManager.load`) |
-| R40 | On-demand execution in four session phases (create session → initialize with inputs → execute → get result/errors), all keyed by the session id, with states `added`, `initialized`, `running`, `completed`, `failed` | MVP | implemented (`RuleManager` session API, `RuleExecution`) |
+| R40 | On-demand execution in four session phases (create session → initialize with inputs → execute → get result/errors), all keyed by the session id | MVP | implemented (`RuleManager` session API, `RuleExecution`) |
+| R40b | Session state machine: `added`, `initialized`, `started`, `finished`, `archived`, `errored`, `expired`, with `started`+`finished` as the macro state "executing"; error transitions from add, init, start, execution and result retrieval; expiry transitions from the init, start, finish and result deadlines; retrieving the outcome archives and offloads the session (USER DECISION 2026-07-28, from the earlier engine's state machine) | MVP | implemented (`ExecutionStatus`, `RuleCache.reap`, `EngineConfig.configureSessionTimeouts`) |
 | R41 | Listener-driven deployment: `deployment` field on the trigger (`on_load` default, `manual` for an explicit admin deploy); undeploy closes the endpoint, unload undeploys first | MVP | implemented for `http_listener` (`RuleManager.deploy/undeploy`) |
 | R42 | Listener sessions: created by the arriving message, id generated at execution for the log, completion is the response itself | MVP | implemented for `http_listener` |
 | R43 | Concurrency: HTTP and TCP listeners serve clients in parallel, one isolated session per message; UDP is fire-and-forget | MVP | implemented and tested for `http_listener`; TCP/UDP pending with their listeners |
-| R44 | Lifecycle log: rule events (load/unload/deploy/undeploy), every session status change and every error, reviewable after the fact | MVP | implemented in memory (`EngineLog`); durable sink (database) later |
+| R44 | Lifecycle log: rule events (load/unload/deploy/undeploy), every session state transition with session id, timestamp and reason, and every error — complete traceability, so any execution can be replayed from the log alone | MVP | implemented in memory (`EngineLog`) |
+| R44b | The log is the data source of a management view: queryable by rule, session, state and time, including what is executing right now; durable sink (relational or time-series, e.g. ClickHouse) replaces only the sink | MVP (query API), sink later | partial (`EngineLog.ofRule/ofSession`, `RuleManager.sessions()`); durable sink missing |
+| R44c | Sessions reaching `errored` or `expired` notify through the configured channels | MVP | implemented |
 
 ### 3.7 Extensibility
 

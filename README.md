@@ -1009,10 +1009,75 @@ A rule without a trigger is executed by an external request, in four phases. Eac
 |---|---|---|
 | 1. Create session | The engine takes an instance of the loaded rule for this execution and returns the session id | `added` |
 | 2. Initialize | The inputs are supplied and checked against the `input` contract (skipped when the rule declares no inputs) | `initialized` |
-| 3. Execute | The initialized session runs its logic | `running`, then `completed` or `failed` |
-| 4. Get outcome | The result, or the structured error, is read back with the session id | unchanged |
+| 3. Execute | The initialized session runs its logic | `started`, then `finished` |
+| 4. Get outcome | The result, or the structured error, is read back with the session id | `archived` |
 
 Splitting initialization from execution means contract violations (`MISSING_REQUIRED_INPUT`, `NULL_INPUT`, type mismatches) are reported before any logic runs. Sessions are independent: each holds its own instance of the rule, so concurrent sessions of the same rule never share state.
+
+Every phase can also fail or time out; the complete set of states and transitions is the [Session State Machine](#session-state-machine).
+
+### Session State Machine
+
+A session moves through seven states. Six transitions carry it forward; every phase can also fail (`errored`) or fail to happen in time (`expired`).
+
+```mermaid
+stateDiagram-v2
+    direction TB
+
+    [*] --> errored : add error
+    [*] --> added : add to execution context
+
+    added --> initialized : init
+    added --> errored : init error
+    added --> expired : init timeout
+
+    initialized --> started : execute
+    initialized --> errored : start error
+    initialized --> expired : start timeout
+
+    state executing {
+        direction LR
+        started --> finished : execution completes
+    }
+
+    started --> errored : execution error
+    started --> expired : finish timeout
+
+    finished --> archived : get result
+    finished --> errored : result error
+    finished --> expired : result timeout
+
+    archived --> [*]
+    errored --> [*]
+    expired --> [*]
+```
+
+| State | Meaning |
+|---|---|
+| `added` | The rule instance is in the execution context. This is **runtime**, not deployment: one session per invocation. |
+| `initialized` | The inputs were bound and satisfy the contract. |
+| `started` | The logic is running. Held until the run finishes or fails. |
+| `finished` | The run completed. The result is waiting to be retrieved. |
+| `archived` | The result was retrieved, and the session left the execution context. |
+| `errored` | A phase failed: add, init, start, execution or result retrieval. |
+| `expired` | A phase did not happen in time: init, execute, finish or result retrieval. |
+
+`started` and `finished` together form the macro state **executing**, which is what a monitoring view shows as a rule in flight. `archived`, `errored` and `expired` are terminal, and each takes the session out of the execution context — for `errored` and `expired`, when the outcome is read or when the engine reaps it. The session's history stays in the log regardless.
+
+**Timeouts.** Each non-terminal state has a deadline; missing it moves the session to `expired` with a `SESSION_EXPIRED` error naming the phase.
+
+| Deadline | Applies while the session is | Guards against |
+|---|---|---|
+| init | `added` | A caller that creates a session and never supplies inputs |
+| start | `initialized` | An initialized session that is never executed |
+| finish | `started` | A run that never terminates |
+| result | `finished` | A result nobody collects, holding the session open |
+
+The values are engine configuration, and an implementation may let a rule shorten the finish deadline for itself. A deadline may be disabled, in which case that phase never expires.
+
+**Errors.** An `add` error happens before a session exists — an unknown rule, or a rule that cannot be instantiated — so it is logged against the *rule* with no session id, and reported to the caller. Every other error path belongs to a session and is recorded as a transition on it.
+
+**Trigger-driven sessions walk the same machine.** The phases are not skipped, they simply happen back to back: the arriving message adds, initializes and starts the session, and delivering the outcome — the HTTP response, or the completed handling of a polled item — archives it. The start and result deadlines do not apply, since no external caller is involved; the finish deadline does.
 
 ### Trigger-Driven Execution
 
@@ -1032,16 +1097,18 @@ Listeners serve clients concurrently: the HTTP and TCP listeners accept connecti
 Every rule carries a log of its lifecycle, reviewable after the fact:
 
 - rule level events: loaded, unloaded, deployed, undeployed;
-- every session status change, with its session id and timestamp;
+- **every state transition of every session** — each entry carries the session id, the rule, the states moved between, a timestamp, and the reason;
 - every error, whether it failed a session or was rejected before one existed (an unparsable message, an unknown path);
 - for schedules: each tick, the items it consumed, skipped ticks, and every `on_error` disposal;
 - rules stopped by the [Failure Policy](#failure-policy).
 
-Trigger-driven sessions are logged the same way as on-demand ones, so a completed request or a processed file remains auditable after its session is released.
+The requirement is **complete traceability**: any execution of any loaded rule — on demand, from a listener, or from a schedule — can be replayed from its log alone, from `added` to its terminal state. Trigger-driven sessions are logged exactly like on-demand ones, so a served request or a processed file stays auditable after its session leaves the execution context.
+
+That log is the interface a management view is built on: listing the sessions of a rule, showing what is executing right now, and drilling into one session's transitions. Implementations should therefore expose it as queryable data — by rule, by session, by state, by time — and not only as a text stream. An in-memory buffer is enough to start; a durable sink (a relational or time-series store such as ClickHouse) is the expected evolution, and only the sink changes.
 
 ### Notifications
 
-Reading the log after the fact is not enough for a failure that needs attention now, so the engine also **pushes** every error and every rule stop to notification channels as it records them:
+Reading the log after the fact is not enough for a failure that needs attention now, so the engine also **pushes** to notification channels, as it records them: every session that reaches `errored` or `expired`, every error that never reached a session, and every rule stopped by the failure policy.
 
 - Channels are **engine configuration**, not part of the rule document — the same rule then behaves identically in every environment while alerts are routed per deployment.
 - The engine provides an HTTP **webhook** channel, which posts the error object defined in [Error Handling](#error-handling) plus the rule key, session id and timestamp, and an **SMTP** channel for email. Implementations may add more.
@@ -2473,6 +2540,7 @@ Defined error codes (extensible by implementations, which must document addition
 | `MAX_ITERATIONS_EXCEEDED` | `while` exceeded its `max_iterations` or the engine's global cap |
 | `REGEX_LIMIT_EXCEEDED` | A pattern exceeded the engine's execution guard (see [Criterion Regex Profiles](#criterion-regex-profiles)) |
 | `REGEX_INVALID` | A pattern is outside its declared profile, or is not valid ECMAScript syntax (compile time) |
+| `SESSION_EXPIRED` | A session did not reach its next phase within the deadline (see [Session State Machine](#session-state-machine)) |
 | `SECRET_NOT_FOUND` | Unresolvable secret reference |
 | `CALL_FAILED` | Callee rule/procedure returned an error (the callee's error is nested under `cause`) |
 
